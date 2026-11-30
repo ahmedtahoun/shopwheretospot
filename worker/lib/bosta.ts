@@ -2,6 +2,7 @@
 // Settings: BOSTA_API_KEY (secret), BOSTA_BASE_URL (default https://app.bosta.co/api/v2), BOSTA_LOCATION_ID,
 // BOSTA_DEFAULT_SIZE, BOSTA_AWB_SIZE, BOSTA_AWB_LANG, and BOSTA_WEBHOOK_SECRET (copied from the live
 // data/bosta-webhook-secret.txt on switch day, so shipments already created keep reporting back).
+import { orderUpdateQueue } from './order-updates';
 import { round, mbSubstr, mbLen, phpInt, phpFloat, phpTrim, phpJsonU } from './php';
 import { type Row } from './catalog';
 import { type Shop, ShopError, orderNumber, orderPaid, bostaFindArea, logActivity, opsError, nowUnix } from './shop';
@@ -125,7 +126,8 @@ export async function bostaApplyState(s: Shop, orderId: number, code: number, no
   const current = o.status;
   const before = o.bosta_state === null ? null : phpInt(o.bosta_state);
   await s.db.prepare("UPDATE orders SET bosta_state = ?, bosta_note = ?, bosta_updated_at = datetime('now') WHERE id = ?").bind(code, mbSubstr(note, 0, 300), orderId).run();
-  // (The WhatsApp "out for delivery" / "delivery attempt" messages come with the messaging port.)
+  // Out for delivery, or a delivery attempt that failed: the customer hears on WhatsApp (order-updates).
+  if (code !== before && [41, 47].includes(code)) await orderUpdateQueue(s, orderId, code === 41 ? 'out' : 'attempt');
   const next = bostaOrderStatus(code);
   if (!next || next === current || current === 'Cancelled') return;
   if (next === 'Cancelled') {

@@ -13,6 +13,9 @@ const norm = (v) => v === undefined ? null : JSON.parse(JSON.stringify(v)
   .replace(/\b\d{4}-\d{2}-\d{2}\b/g, '<date>')
   .replace(/\b1[6-9]\d{8}\b/g, '<unixtime>')
   .replace(/\b(\d+ [A-Z][a-z]{2}, \d{2}:\d{2})\b/g, '<when>')
+  // How long ago, and Cairo's clock: the two runs are a minute or two apart.
+  .replace(/\b\d+ (d \d+ h|h \d+ min|min)\b/g, '<ago>')
+  .replace(/(\\?"cairo\\?":\\?")[A-Z][a-z]{2} \d{2}:\d{2}/g, '$1<now>')
   .replace(/(WTS-\d+)-[a-f0-9]{6}\b/g, '$1-<ref>')
   .replace(/\b[a-f0-9]{64}\b/g, '<sha256>')
   .replace(/\$2y\$\d\d\$[.\/A-Za-z0-9]{53}|pbkdf2:[^"\\]+/g, '<hash>')
@@ -27,7 +30,9 @@ const norm = (v) => v === undefined ? null : JSON.parse(JSON.stringify(v)
   .replace(/(\/r\/[a-z0-9-]+-|\\"slug\\":\\"[a-z0-9-]+-|"slug":"[a-z0-9-]+-)[a-f0-9]{4}\b/g, '$1<x>'));
 
 // Known, deliberate differences: D1 keeps its own 30-day history, so the Worker lists no backup files.
-const known = (v) => { if (v && typeof v === 'object') { if ('lastBackup' in v) v.lastBackup = '<backup>'; for (const k in v) known(v[k]); } return v; };
+// The Worker has no disk (diskFree) and reports itself instead of a PHP version (ai.php).
+const known = (v) => { if (v && typeof v === 'object') { if ('lastBackup' in v) v.lastBackup = '<backup>'; if ('diskFree' in v) v.diskFree = '<disk>';
+  if ('phpOk' in v && 'php' in v) v.php = '<runtime>'; for (const k in v) known(v[k]); } return v; };
 const diffs = [];
 const cmp = (where, x, y) => { const nx = JSON.stringify(known(norm(x))), ny = JSON.stringify(known(norm(y))); if (nx !== ny) diffs.push({ where, php: norm(x), worker: norm(y) }); };
 
@@ -49,6 +54,9 @@ for (const t of Object.keys(a.saved)) {
     }
   }
 }
+// Anthropic's PHP library sorts a request's fields by name and the JavaScript one doesn't: same request, other order.
+const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
+for (const list of [a.sent, b.sent]) for (const m of list) if (m.path === '/v1/messages') m.body = sortKeys(m.body);
 const sx = a.sent, sy = b.sent;
 for (let i = 0; i < Math.max(sx.length, sy.length); i++) cmp('sent #' + i + ' · ' + (sx[i]?.subject ?? sx[i]?.path ?? sy[i]?.subject ?? sy[i]?.path), sx[i], sy[i]);
 

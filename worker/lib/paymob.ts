@@ -1,6 +1,7 @@
 // Paymob online payments (port of api/paymob.php): Unified Checkout intentions, the HMAC checks on Paymob's
 // callbacks, and recording a payment once. Settings: PAYMOB_SECRET_KEY, PAYMOB_PUBLIC_KEY, PAYMOB_HMAC_SECRET (secrets),
 // PAYMOB_CARD_INTEGRATION_ID, PAYMOB_WALLET_INTEGRATION_ID, PAYMOB_BASE_URL (default https://accept.paymob.com).
+import { waPaymentReceived } from './wa';
 import { round, mbSubstr, rawurlencode, numberFormat, phpInt, phpJson, phpJsonU, randomHex } from './php';
 import { MARKET, money, type Row } from './catalog';
 import { type Shop, ShopError, orderNumber, orderPaid, paymentStmt, activityStmt, logActivity, opsError } from './shop';
@@ -121,7 +122,8 @@ export async function paymobRecord(s: Shop, orderId: number, txnId: string, amou
       paymentStmt(s, orderId, amount, 'paymob', mbSubstr(label, 0, 120) + ' · txn ' + txnId, null),
       activityStmt(s, null, 'Online payment received', orderNumber(orderId) + ' · ' + money(amount) + ' · ' + label),
     ]);
-    // The WhatsApp thank-you and Telegram note come with the messaging port (wa_payment_received).
+    // Thank the customer on WhatsApp and tell the team on Telegram, once per payment (after the reply).
+    waPaymentReceived(s, orderId, amount);
   }
   const t = await s.db.prepare('SELECT total FROM orders WHERE id = ?').bind(orderId).first<Row>();
   const full = await orderPaid(s, orderId) >= Number(t?.total) - 0.5;

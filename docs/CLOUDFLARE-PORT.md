@@ -155,3 +155,39 @@ Some answers depend on today's date ("last 30 days"), so compare against a recor
   Cloudflare come with R2. Photo and file uploads wait for R2. The WhatsApp inbox, Telegram, bot and insights are Phase 5.
 - Tests: `tools/golden/read-test-local.sh <data-dir>` (reads, local Worker: 139 match; the rest are the backup field and
   Phase 5 reads) and `write-test.sh` (now 173 steps incl. the dashboard and a mocked Bosta: **0 differences**).
+
+## Phase 5 notes (messaging)
+
+- **Libraries:** `lib/wa.ts` (WhatsApp), `lib/social.ts` (Instagram and Messenger, several Pages), `lib/bot.ts` (the chat
+  bot and the brand Pages' assistant), `lib/ai.ts` (Claude answers through `@anthropic-ai/sdk`, the official library,
+  model `claude-haiku-5-5`), `lib/order-updates.ts`, `lib/automations.ts` (follow-ups, after hours, cart and reorder
+  reminders), `lib/telegram.ts`, `lib/insights.ts` (incl. the .xlsx, written by a small zip writer).
+- **Endpoints:** `api/admin-chat.ts` (the inbox and its settings) and `api/messaging.ts` (the webhooks at the same
+  addresses as PHP: `/api/whatsapp-webhook.php`, `/api/telegram-webhook.php`, `/api/telegram-cron.php`, `/api/wa-file.php`).
+- **Hooked into earlier phases:** Paymob payment → WhatsApp thank-you and Telegram; Shipped / Delivered and Bosta's
+  "out for delivery" / "failed attempt" → order updates; abandoned checkout → cart reminder; problems → Telegram to
+  the owners (email when nobody connected Telegram); review request → WhatsApp when the chat is open.
+- **After the reply:** PHP's `register_shutdown_function` is `afterReply()` (lib/shop.ts): the Worker answers Meta first,
+  then sends the bot's answers one after another, in order.
+- **Cron every minute** (as PHP's cPanel cron): each timed check runs in its own invocation through the `SELF` service
+  binding (keyed from `SETUP_KEY`), so each has its own budget of database calls: shop (abandoned checkouts, unpaid
+  orders, review reminders, Bosta), reminders, follow-ups and reorder, daily summary, monthly report, weekly chats.
+  PHP also ran these from webhooks and dashboard polls; the Worker doesn't need to. About 10,000 invocations a day.
+- **Free plan limit found in this phase: 50 D1 queries per invocation** (a `batch()` counts once; local `wrangler dev`
+  doesn't enforce it). `COUNT_QUERIES=1` logs each request's count (`lib/count.ts`), on in both test scripts. Highest
+  now: an incoming message the bot answers 33, WhatsApp settings with the live test 34, dashboard 32. Loops that
+  could grow (reminders, follow-ups, reorder) do a few per run instead of PHP's 15–50. The monthly report reads the
+  months it just saved instead of building them twice.
+- **Files (wait for R2, Phase 6):** customers' photos, voice notes and files, profile photos and files the team sends
+  need R2 (`MEDIA` binding, `wa-media/<path>`). Without it a customer's file is saved as a message with the reason,
+  like a failed download. Product photo cards (PHP made JPEGs with GD) are sent as their text until then.
+- **Secrets for switch day:** `WA_TOKEN`, `WA_APP_SECRET`, `WA_VERIFY_TOKEN` (and vars `WA_PHONE_NUMBER_ID`,
+  `WA_WABA_ID`), `SOCIAL_CONFIG` (the `social` block of config.local.php as JSON: it holds the Page keys),
+  `TELEGRAM_BOT_TOKEN`, `ANTHROPIC_API_KEY`. The webhook addresses stay the same, so nothing changes at Meta or Telegram.
+- **Different on purpose:** a customer's two quick messages are handled side by side (PHP's server usually took them one
+  after another), so Claude's answer to the first can come after the bot's answer to the second.
+- Tests: `write-test.sh` now 252 steps (WhatsApp, Messenger, Instagram, two Pages, the bot, Claude, Telegram, order
+  updates, templates, insights) against a mocked Meta / Telegram / Anthropic: **0 differences** in answers, 1,066 saved
+  rows and 102 outside calls; `compare-xlsx.py` checks the chats sheet (same cells). PHP runs without GD in the test
+  (see above), and `api/telegram.php` reads an `api_url` there (tests only). Reads: 152 match; the rest are the backup
+  list (R2), the sheet's zip bytes, and the recorder's device count.

@@ -1,6 +1,7 @@
 // The team dashboard's API (port of api/admin.php). Every action except session/login/setup needs a signed-in
 // user with the matching permission and, for writes, the CSRF token. The WhatsApp inbox, Telegram, the bot and
 // insights come with the messaging port; photos and files with the photo storage (R2) port.
+import { registerChat } from './admin-chat';
 import { phpJson, round, mbSubstr, mbLen, phpInt, phpFloat, phpStr, phpTrim, numberFormat, validEmail, randomHex, phpJsonU, phpJsonPlain } from '../lib/php';
 import { loadProducts, loadBrands, type Row, SHOP } from '../lib/catalog';
 import { seoLookups, seoItem, type Ctx } from '../lib/seo';
@@ -599,6 +600,7 @@ H.category_delete = async ({ s, body }) => {
 registerOrders(H, orderOut);
 registerBrands(H);
 registerTeam(H);
+registerChat(H);
 
 // ---------- the endpoint ----------
 export async function handleAdmin(request: Request, env: Env, url: URL, ctx: Ctx, ec: ExecutionContext): Promise<Response> {
@@ -614,8 +616,8 @@ export async function handleAdmin(request: Request, env: Env, url: URL, ctx: Ctx
     }
     const h = H[action];
     if (!h) {
-      // The WhatsApp inbox, Telegram, bot and insights come with the messaging port; files with photo storage.
-      if (/^(wa_|tg_|sm_|bot_|ai_|ou_|au_|insights)|^(image_|order_file_|brand_logo|backup_download)/.test(action)) {
+      // Files come with photo storage (R2, Phase 6).
+      if (/^(image_|order_file_|brand_logo|backup_download)/.test(action)) {
         res = jsonOut(s, { error: 'Not available on the test shop yet', path: '/api/admin.php', action }, 501);
       } else res = jsonOut(s, { error: 'Not found' }, 404);
     } else {

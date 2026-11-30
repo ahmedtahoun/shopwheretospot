@@ -15,7 +15,7 @@ export async function reviewOrderByToken(s: Shop, t: string): Promise<Row | null
   return s.db.prepare("SELECT * FROM orders WHERE review_token = ? AND status = 'Delivered'").bind(t).first<Row>();
 }
 
-function reviewOrderProducts(o: Row): Row[] {
+export function reviewOrderProducts(o: Row): Row[] {
   let items: Row[] = []; try { items = JSON.parse(String(o.items)) || []; } catch { /* none */ }
   const out = new Map<string, Row>();
   for (const i of items) {
@@ -135,7 +135,7 @@ export async function reviewPage(request: Request, env: Env, url: URL, ec: Execu
 }
 
 // ---------- review requests after delivery (api/review-requests.php) ----------
-// The email goes out here; the WhatsApp message (when the customer's chat is open) comes with the messaging port.
+// The email, and a WhatsApp message when the customer's chat is open.
 const REVIEW_REMIND_DAYS = 3;
 export async function reviewRequestSend(s: Shop, orderId: number, reminder: boolean): Promise<boolean> {
   const o = await s.db.prepare('SELECT * FROM orders WHERE id = ?').bind(orderId).first<Row>();
@@ -158,6 +158,19 @@ export async function reviewRequestSend(s: Shop, orderId: number, reminder: bool
       + '<p style="font-size:13px;color:#6B6660">' + (ar ? 'طلب ' : 'Order ') + h(n) + '</p>';
     sendMailLater(s, [String(o.email)], title, emailShell(s, ar ? 'قيّم طلبك' : 'Rate your order', inner, 'customer'), (ar ? 'قيّم طلبك: ' : 'Rate your order: ') + url);
     sent = true;
+  }
+  // WhatsApp only when the customer's chat is open (they wrote in the last 24 hours): free, and allowed without a template.
+  if (!reminder) {
+    const wa = await import('../lib/wa');
+    const waId = wa.waReady(s) ? wa.waIdFromPhone(String(o.phone ?? '')) : null;
+    const chat = waId ? await wa.chatByWaId(s, waId) : null;
+    if (chat && wa.waWindowOpen(chat)) {
+      try {
+        await wa.waSendText(s, chat, ar ? 'أهلًا ' + first + ' 👋 نتمنى يكون طلبك ' + orderNumber(orderId) + ' وصل وعجبك. لو عندك دقيقة، قيّمه من هنا ⭐ ' + url
+          : 'Hi ' + first + ' 👋 we hope order ' + orderNumber(orderId) + ' arrived and you love it. If you have a minute, rate it here ⭐ ' + url, null, true);
+        sent = true;
+      } catch (e) { const { opsError } = await import('../lib/shop'); await opsError(s, 'WhatsApp', 'The review request message could not be sent', e); }
+    }
   }
   if (sent) await s.db.prepare('UPDATE orders SET ' + (reminder ? 'review_reminded_at' : 'review_asked_at') + " = datetime('now') WHERE id = ?").bind(orderId).run();
   else if (!reminder) await s.db.prepare("UPDATE orders SET review_asked_at = datetime('now'), review_reminded_at = datetime('now') WHERE id = ?").bind(orderId).run();

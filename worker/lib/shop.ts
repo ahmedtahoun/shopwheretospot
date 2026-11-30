@@ -15,9 +15,38 @@ export class ShopError extends Error {
 // One request's context: the database, the site address, and work to finish after answering.
 export interface Shop { request: Request; env: Env; db: D1Database; site: string; later(p: Promise<unknown>): void;
   cookies: string[]; customer?: Row | null; body?: Row;
-  session?: import('./team').Session; user?: Row | null; deviceId?: string }
-export const makeShop = (request: Request, env: Env, ctx: ExecutionContext): Shop =>
-  ({ request, env, db: env.DB, site: env.SITE_URL.replace(/\/+$/, ''), later: (p) => ctx.waitUntil(p.catch((e) => console.error('[later]', e))), cookies: [] });
+  session?: import('./team').Session; user?: Row | null; deviceId?: string;
+  // Per-request cache (products, settings) and PHP's register_shutdown_function: work that runs after the reply,
+  // one after another in the order it was added (also what's added while it runs). See afterReply().
+  memo: Row; after: (() => Promise<unknown>)[]; afterStarted?: boolean }
+// The Shops made for one request, so the Worker's entry can start their after-reply work once the answer is ready.
+const shopsOf = new WeakMap<ExecutionContext, Shop[]>();
+export const makeShop = (request: Request, env: Env, ctx: ExecutionContext): Shop => {
+  const s: Shop = { request, env, db: env.DB, site: env.SITE_URL.replace(/\/+$/, ''), later: (p) => ctx.waitUntil(p.catch((e) => console.error('[later]', e))), cookies: [], memo: {}, after: [] };
+  const list = shopsOf.get(ctx) ?? [];
+  list.push(s);
+  shopsOf.set(ctx, list);
+  return s;
+};
+
+// register_shutdown_function(): fn runs after the reply is sent, after everything added before it. Errors are logged
+// and never stop the next one (PHP's shutdown functions each caught their own).
+export function afterReply(s: Shop, fn: () => Promise<unknown>): void {
+  s.after.push(fn);
+}
+
+// Called by the Worker's entry once the reply is ready (and after a cron run): runs every Shop's queue.
+export function startAfterReply(ctx: ExecutionContext): void {
+  for (const s of shopsOf.get(ctx) ?? []) {
+    if (s.afterStarted) continue;
+    s.afterStarted = true;
+    ctx.waitUntil((async () => {
+      for (let i = 0; i < s.after.length; i++) {
+        try { await s.after[i](); } catch (e) { console.error('[after reply]', e); }
+      }
+    })());
+  }
+}
 
 // body(): JSON when sent as JSON, otherwise the form fields.
 export async function readBody(s: Shop): Promise<Row> {
@@ -83,7 +112,13 @@ async function opsNotify(s: Shop, area: string, message: string, times: number):
   const more = times > 1 ? ' · ' + times + '× in the last hour' : '';
   const { results: owners } = await s.db.prepare("SELECT id, name, email, tg_chat_id FROM users WHERE active = 1 AND role = 'owner'").all<Row>();
   const url = s.site + '/admin/#settings';
-  // Telegram alerts come with the messaging port; until then the owners get an email.
+  let sent = false;
+  const tg = await import('./telegram');
+  if (tg.tgReady(s)) {
+    const text = '⚠️ <b>Problem: ' + tg.tgH(area) + '</b>\n' + tg.tgH(message) + '\n<i>' + tg.tgH(when + more) + '</i>';
+    for (const o of owners) if (o.tg_chat_id && await tg.tgSendUser(s, o, text, ['Open dashboard · لوحة التحكم', url])) sent = true;
+  }
+  if (sent) return;
   const to = owners.map((o) => String(o.email ?? '')).filter(Boolean);
   if (to.length && area !== 'Email') {
     await sendMail(s, to, 'Problem: ' + area + ' — Where To Spot shop', emailShell(s, 'Problem: ' + h(area),

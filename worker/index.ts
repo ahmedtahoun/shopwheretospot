@@ -9,12 +9,18 @@ import { qrPage, handleQr } from './api/qr';
 import { reviewPage } from './api/review';
 import { handleAdmin } from './api/admin';
 import { paymobWebhook, paymobReturn, payLink } from './api/paymob';
-import { makeShop } from './lib/shop';
+import { makeShop, startAfterReply } from './lib/shop';
 import { abandonedDue } from './lib/drafts';
 import { expireUnpaidOrders } from './lib/orders';
 import { bostaWebhook, bostaSyncDue } from './lib/bosta';
 import { reviewsDue } from './api/review';
 import type { Ctx } from './lib/seo';
+import { withCounting } from './lib/count';
+import { whatsappWebhook, telegramWebhook, telegramCron, waFile } from './api/messaging';
+import { tgReminders, tgDailyDue, tgMonthlyDue } from './lib/telegram';
+import { auDue } from './lib/automations';
+import { inWeeklyDue } from './lib/insights';
+import { opsError } from './lib/shop';
 
 export interface Env {
   ASSETS: Fetcher;
@@ -51,6 +57,30 @@ export interface Env {
   BOSTA_AWB_SIZE?: string;
   BOSTA_AWB_LANG?: string;
   GOOGLE_REVIEW_URL?: string;
+  // Write/read tests only: log D1 queries and fetches per request (lib/count.ts).
+  COUNT_QUERIES?: string;
+  // WhatsApp Cloud API (secrets: WA_TOKEN, WA_APP_SECRET, WA_VERIFY_TOKEN)
+  WA_TOKEN?: string;
+  WA_PHONE_NUMBER_ID?: string;
+  WA_APP_SECRET?: string;
+  WA_VERIFY_TOKEN?: string;
+  WA_WABA_ID?: string;
+  WA_GRAPH_URL?: string;
+  WA_GRAPH_VERSION?: string;
+  // Instagram & Messenger: the 'social' block as JSON (secret SOCIAL_CONFIG, it holds the Page keys)
+  SOCIAL_CONFIG?: string;
+  // Telegram alerts (secret TELEGRAM_BOT_TOKEN); TELEGRAM_API_URL only for tests
+  TELEGRAM_BOT_TOKEN?: string;
+  TELEGRAM_API_URL?: string;
+  // AI answers (secret ANTHROPIC_API_KEY); ANTHROPIC_BASE_URL only for tests
+  ANTHROPIC_API_KEY?: string;
+  ANTHROPIC_BASE_URL?: string;
+  // Tests: no "typing…" pause before the bot's answers
+  BOT_NO_PAUSE?: string;
+  // Chat files (R2, Phase 6)
+  MEDIA?: R2Bucket;
+  // The Worker itself, so the cron can run each timed check in its own invocation (own database-call budget)
+  SELF?: Fetcher;
 }
 
 type Handler = (request: Request, env: Env, url: URL, ctx: ExecutionContext) => Promise<Response> | Response;
@@ -69,6 +99,10 @@ const API: Record<string, Handler> = {
   '/api/admin.php': (r, env, url, ctx) => handleAdmin(r, env, url, seoCtx(env), ctx),
   '/api/paymob-webhook.php': paymobWebhook,
   '/api/bosta-webhook.php': (r, env, _url, ctx) => bostaWebhook(makeShop(r, env, ctx)),
+  '/api/whatsapp-webhook.php': whatsappWebhook,
+  '/api/telegram-webhook.php': telegramWebhook,
+  '/api/telegram-cron.php': telegramCron,
+  '/api/wa-file.php': waFile,
   '/api/paymob-return.php': paymobReturn,
   '/api/pay.php': payLink,
   '/api/track.php': (_r, env) => trackScript(env),
@@ -121,8 +155,55 @@ async function serveStatic(request: Request, env: Env, url: URL): Promise<Respon
 
 const NOT_FOUND = '<!DOCTYPE HTML PUBLIC "-//IETF//DTD HTML 2.0//EN">\n<html><head>\n<title>404 Not Found</title>\n</head><body>\n<h1>Not Found</h1>\n<p>The requested URL was not found on this server.</p>\n</body></html>\n';
 
+// The timed checks, each run on its own (one invocation each, see runTimedChecks). PHP ran them from tg_remind_due().
+type Task = (s: ReturnType<typeof makeShop>) => Promise<void>;
+const TASKS: Record<string, Task> = {
+  // Unfinished checkouts become leads (and get the cart reminder), unpaid online orders are released, review reminders,
+  // and Bosta every 2 hours (its own clock).
+  shop: async (s) => { await abandonedDue(s); await expireUnpaidOrders(s); await reviewsDue(s); await bostaSyncDue(s); },
+  // Customers waiting 15 minutes without a reply.
+  reminders: (s) => tgReminders(s),
+  // Follow-ups and reorder reminders.
+  auto: (s) => auDue(s),
+  // Telegram: the daily summary (9 pm), the monthly report (the 1st), the weekly chats report (Saturday).
+  daily: (s) => tgDailyDue(s),
+  monthly: (s) => tgMonthlyDue(s),
+  weekly: (s) => inWeeklyDue(s),
+};
+const AREA: Record<string, string> = { shop: 'Shop', reminders: 'Telegram', auto: 'Chat bot', daily: 'Telegram', monthly: 'Telegram', weekly: 'Telegram' };
+
+async function runTask(name: string, env: Env, ctx: ExecutionContext): Promise<void> {
+  const s = makeShop(new Request(env.SITE_URL + '/__cron/' + name), env, ctx);
+  try { await TASKS[name](s); } catch (e) { await opsError(s, AREA[name] ?? 'Shop', 'A timed check (' + name + ') failed', e); }
+  startAfterReply(ctx);
+}
+
+// Only the Worker's own cron may start a task (the key is made from SETUP_KEY, a secret).
+async function taskKey(env: Env): Promise<string> {
+  if (!env.SETUP_KEY) return '';
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.SETUP_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('cron-task')))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Every minute: each check in its own invocation through the SELF binding when possible, else one after another here.
+async function runTimedChecks(env: Env, ctx: ExecutionContext): Promise<void> {
+  const key = await taskKey(env);
+  for (const name of Object.keys(TASKS)) {
+    if (env.SELF && key) {
+      ctx.waitUntil(env.SELF.fetch(new Request(env.SITE_URL + '/__task/' + name, { method: 'POST', headers: { 'X-Task-Key': key } })).then((r) => r.body?.cancel()).catch((e) => console.error('[cron] ' + name, e)));
+    } else await runTask(name, env, ctx);
+  }
+}
+
 async function handle(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
   const url = new URL(request.url);
+  const task = /^\/__task\/([a-z]+)$/.exec(url.pathname);
+  if (task && request.method === 'POST' && TASKS[task[1]]) {
+    const key = await taskKey(env);
+    if (!key || (request.headers.get('X-Task-Key') ?? '') !== key) return new Response('Forbidden', { status: 403 });
+    await runTask(task[1], env, ctx);
+    return new Response('ok');
+  }
   if (url.pathname === '/__health') {
     const r = await env.DB.prepare('SELECT (SELECT count(*) FROM orders) AS orders, (SELECT count(*) FROM products) AS products').first();
     return Response.json({ ok: true, staging: env.STAGING === '1', db: r });
@@ -163,19 +244,24 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-    const res = await handle(request, env, ctx);
+    let done = () => {};
+    if (env.COUNT_QUERIES === '1') {
+      const u = new URL(request.url);
+      const w = withCounting(env, ctx, request.method + ' ' + u.pathname + (u.searchParams.get('action') ? '?action=' + u.searchParams.get('action') : ''));
+      ({ env, ctx, done } = w);
+    }
+    let res: Response;
+    try { res = await handle(request, env, ctx); } finally { startAfterReply(ctx); done(); }
     if (env.STAGING !== '1') return res;
     // The test shop must never be indexed or mistaken for the real one.
     const out = new Response(res.body, res);
     out.headers.set('X-Robots-Tag', 'noindex, nofollow');
     return out;
   },
-  // Every 15 minutes: unfinished checkouts become leads, unpaid online orders are released (PHP did this on visits).
+  // Every minute: the timed checks (runTimedChecks above).
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const s = makeShop(new Request(env.SITE_URL + '/__cron'), env, ctx);
-    await abandonedDue(s);
-    await expireUnpaidOrders(s);
-    await reviewsDue(s);
-    await bostaSyncDue(s);
+    let done = () => {};
+    if (env.COUNT_QUERIES === '1') ({ env, ctx, done } = withCounting(env, ctx, 'cron'));
+    try { await runTimedChecks(env, ctx); } finally { done(); }
   },
 } satisfies ExportedHandler<Env>;

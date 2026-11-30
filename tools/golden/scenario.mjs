@@ -17,15 +17,21 @@ async function call(step) {
   Object.assign(headers, step.headers ?? {});
   const cookies = Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ');
   if (cookies) headers.Cookie = cookies;
-  const r = await fetch(base + (step.pathFn ? step.pathFn() : step.path), { method: step.body === undefined ? 'GET' : 'POST', headers, redirect: 'manual',
-    body: step.body === undefined ? undefined : JSON.stringify(typeof step.body === 'function' ? step.body() : step.body) });
+  const payload = step.body === undefined ? undefined : JSON.stringify(typeof step.body === 'function' ? step.body() : step.body);
+  // Meta signs its webhooks with the app secret.
+  if (step.sign && payload !== undefined) headers['X-Hub-Signature-256'] = 'sha256=' + createHmac('sha256', step.sign).update(payload).digest('hex');
+  if (step.headersFn) Object.assign(headers, step.headersFn());
+  const r = await fetch(base + (step.pathFn ? step.pathFn() : step.path), { method: step.body === undefined ? 'GET' : 'POST', headers, redirect: 'manual', body: payload });
   for (const c of r.headers.getSetCookie?.() ?? []) {
     const [kv] = c.split(';'); const [k, ...v] = kv.split('=');
     const exp = c.match(/expires=([^;]+)/i);
     if (v.join('=') === '' || v.join('=') === 'deleted' || (exp && Date.parse(exp[1]) < Date.now()) || /Max-Age=0\b/i.test(c)) delete jar[k.trim()];
     else jar[k.trim()] = v.join('=');
   }
-  const text = await r.text();
+  const buf = new Uint8Array(await r.arrayBuffer());
+  // A spreadsheet: kept next to the results (compare-xlsx.py checks what's inside; the zip bytes differ by design).
+  if (buf[0] === 0x50 && buf[1] === 0x4b) writeFileSync(outFile.replace(/\.json$/, '') + '-' + step.name.replace(/\W+/g, '-') + '.zip', buf);
+  const text = buf[0] === 0x50 && buf[1] === 0x4b ? '<zip file>' : new TextDecoder().decode(buf);
   let body; try { body = JSON.parse(text); } catch { body = text; }
   return { step: step.name, status: r.status, type: (r.headers.get('content-type') ?? '').split(';')[0], location: r.headers.get('location') ?? undefined, body };
 }
@@ -61,6 +67,19 @@ const returnQuery = (n, id) => {
   return new URLSearchParams(q).toString();
 };
 let qrId = 0, rateIds = [], csrf = '';
+let botDefaults = {}, tgCode = '';
+const tgSecret = createHmac('sha256', 'mock-tg').update('wts-telegram-webhook').digest('hex').slice(0, 48);
+const chatId = (waId) => one(`SELECT id FROM wa_chats WHERE wa_id = '${waId}'`)?.id ?? 0;
+const msgId = (wamid) => one(`SELECT id FROM wa_messages WHERE wamid = '${wamid}'`)?.id ?? 0;
+const lastOutWamid = () => one("SELECT wamid FROM wa_messages WHERE dir = 'out' AND wamid != '' ORDER BY id DESC LIMIT 1")?.wamid ?? '';
+// A WhatsApp message from a customer, as Meta sends it (signed with the test app secret).
+const waIn = (name, id, msg, phoneId = '1111', from = '201001234567', profile = 'Mona Write Test') => ({ name, path: '/api/whatsapp-webhook.php', sign: 'mock-wa-secret',
+  body: () => ({ object: 'whatsapp_business_account', entry: [{ id: '2222', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { display_phone_number: '201000000000', phone_number_id: phoneId },
+    contacts: [{ profile: { name: profile }, wa_id: from }], messages: [{ from, id, timestamp: String(Math.floor(Date.now() / 1000)), ...msg }] } }] }] }) });
+// A Messenger / Instagram message, as Meta sends it.
+const fbIn = (name, _k, object, own, person, message) => ({ name, path: '/api/whatsapp-webhook.php', sign: 'mock-wa-secret',
+  body: () => ({ object, entry: [{ id: own, time: Date.now(), messaging: [{ sender: { id: person }, recipient: { id: own }, timestamp: Date.now(), message }] }] }) });
+
 const AD = '/api/admin.php?action=';
 const adm = (name, action, body, extra = {}) => ({ name: 'admin ' + name, as: 'adm', path: AD + action, ...(body === undefined ? {} : { body }), ...extra });
 
@@ -234,6 +253,87 @@ const steps = [
   adm('search', 'search&q=Team'),
   adm('customers', 'customers', undefined, { after: (r) => { r.body?.customers?.sort((x, y) => String(x.key).localeCompare(String(y.key))); } }),
   adm('customer', 'customer&key=112223334'),
+  // ---- messaging (Phase 5): WhatsApp, Messenger / Instagram, the bot, AI answers, Telegram, order updates ----
+  adm('wa settings', 'wa_settings'),
+  adm('wa settings save', 'wa_settings_save', { video_days: 60, tg_remind_managers: 1, tg_daily: 1, agents: [{ id: 5, agent: 1, away: 0 }] }),
+  adm('bot settings', 'bot_settings', undefined, { after: (r) => { botDefaults = r.body?.defaults; } }),
+  adm('bot save bad', 'bot_save', { on: 1, welcome: { ar: '', en: 'x' } }),
+  adm('bot save', 'bot_save', () => ({ ...botDefaults, on: 1, typing: 0, wa_buttons: 1, channels: { wa: 1, ig: 1, fb: 1 }, ads: { '120248916167440656': 'nfc-qr-stand', bad: 'nope' }, ad_offers: { '120248916167440656': { ar: 'شحن مجاني', en: 'Free delivery' } } })),
+  adm('ai save', 'ai_save', { on: 1, limit: 7 }),
+  adm('ou save', 'ou_save', { on: 1, events: { shipped: 1, out: 1, attempt: 1, delivered: 1 }, templates: 0 }),
+  adm('au save', 'au_save', { followup: { on: 1, hours: 2, team: 1, text: { ar: '', en: '' } }, hours: { on: 1, days: [0, 1, 2, 3, 4, 5, 6], from: '00:00', to: '00:01', text: { ar: '', en: '' } }, reorder: { on: 1, cats: { coffee: 30, nope: 5 }, wa: 1 }, cart: { on: 1, wa: 1 } }),
+  adm('au save bad', 'au_save', { hours: { on: 1, days: [], from: '10:00', to: '22:00' } }),
+  adm('tg status', 'tg_status'),
+  adm('tg link', 'tg_link', {}, { after: (r) => { tgCode = String(r.body?.url ?? '').split('start=')[1] ?? ''; } }),
+  { name: 'tg webhook bad secret', path: '/api/telegram-webhook.php', body: { message: { chat: { id: 999001, type: 'private' }, text: '/start x' } }, headers: { 'X-Telegram-Bot-Api-Secret-Token': 'nope' } },
+  { name: 'tg webhook start', path: '/api/telegram-webhook.php', body: () => ({ update_id: 1, message: { chat: { id: 999001, type: 'private' }, from: { first_name: 'Golden', last_name: 'Phone' }, text: '/start ' + tgCode } }), headersFn: () => ({ 'X-Telegram-Bot-Api-Secret-Token': tgSecret }) },
+  { name: 'tg webhook hello', path: '/api/telegram-webhook.php', body: { update_id: 2, message: { chat: { id: 999001, type: 'private' }, from: { first_name: 'Golden' }, text: 'hi' } }, headersFn: () => ({ 'X-Telegram-Bot-Api-Secret-Token': tgSecret }) },
+  adm('tg test', 'tg_test', {}),
+  { name: 'wa verify', path: '/api/whatsapp-webhook.php?hub_mode=subscribe&hub_verify_token=mock-verify&hub_challenge=12345' },
+  { name: 'wa verify wrong', path: '/api/whatsapp-webhook.php?hub_mode=subscribe&hub_verify_token=nope&hub_challenge=12345' },
+  { name: 'wa webhook unsigned', path: '/api/whatsapp-webhook.php', body: { object: 'whatsapp_business_account', entry: [] }, headers: { 'X-Hub-Signature-256': 'sha256=00' } },
+  waIn('wa price question (from ad)', 'wamid.IN1', { type: 'text', text: { body: 'بكام الكارت؟' }, referral: { source_id: '120248916167440656', headline: 'NFC Card ad', source_url: 'https://fb.me/ad1', body: 'Get more reviews' } }),
+  waIn('wa order number', 'wamid.IN2', { type: 'text', text: { body: 'WTS-1001' } }),
+  waIn('wa ai question', 'wamid.IN3', { type: 'text', text: { body: 'هل الستاند بيستحمل الشمس والمطر برا المحل ولا لا' } }),
+  waIn('wa duplicate', 'wamid.IN3', { type: 'text', text: { body: 'هل الستاند بيستحمل الشمس والمطر برا المحل ولا لا' } }),
+  waIn('wa human', 'wamid.IN4', { type: 'text', text: { body: 'عايز حد يكلمني لو سمحت' } }),
+  waIn('wa other number', 'wamid.IN5', { type: 'text', text: { body: 'hi' } }, '9999'),
+  { name: 'wa status delivered', path: '/api/whatsapp-webhook.php', sign: 'mock-wa-secret', body: () => ({ object: 'whatsapp_business_account', entry: [{ id: '2222', changes: [{ field: 'messages', value: { messaging_product: 'whatsapp', metadata: { phone_number_id: '1111' },
+    statuses: [{ id: lastOutWamid(), status: 'delivered', timestamp: String(Math.floor(Date.now() / 1000)), recipient_id: '201001234567' }] } }] }] }) },
+  waIn('wa second customer', 'wamid.IN6', { type: 'text', text: { body: 'السلام عليكم' } }, '1111', '201229998877', 'Omar Second'),
+  waIn('wa second customer menu tap', 'wamid.IN7', { type: 'interactive', interactive: { type: 'button_reply', button_reply: { id: 'bot:delivery', title: '🚚 التوصيل والدفع' } } }, '1111', '201229998877', 'Omar Second'),
+  waIn('wa second customer photo', 'wamid.IN8', { type: 'image', image: { id: 'media1', mime_type: 'image/jpeg', caption: 'زي ده' } }, '1111', '201229998877', 'Omar Second'),
+  waIn('wa ai first question', 'wamid.IN9', { type: 'text', text: { body: 'الستاند بيستحمل الشمس والمطر برا المحل؟' } }, '1111', '201551112233', 'Nour Ai'),
+  waIn('wa ai follow-up', 'wamid.IN10', { type: 'text', text: { body: 'طيب وهل ينفع أحط عليه لوجو المحل بتاعي بألوان مختلفة' } }, '1111', '201551112233', 'Nour Ai'),
+  fbIn('fb hello', 'object', 'page', '3333', 'PSID1', { mid: 'mid.IN1', text: 'السلام عليكم' }),
+  fbIn('fb quick reply', 'object', 'page', '3333', 'PSID1', { mid: 'mid.IN2', text: '💰 الأسعار', quick_reply: { payload: 'bot:prices' } }),
+  fbIn('fb second page', 'object', 'page', '5555', 'PSID2', { mid: 'mid.IN3', text: 'Hello, how much is delivery?' }),
+  fbIn('ig message', 'object', 'instagram', '4444', 'IGSID1', { mid: 'mid.IN4', text: 'how much is the stand?' }),
+  fbIn('fb unknown page', 'object', 'page', '8888', 'PSID3', { mid: 'mid.IN5', text: 'hi' }),
+  { name: 'fb echo from business suite', path: '/api/whatsapp-webhook.php', sign: 'mock-wa-secret', body: () => ({ object: 'page', entry: [{ id: '3333', time: Date.now(), messaging: [{ sender: { id: '3333' }, recipient: { id: 'PSID1' }, timestamp: Date.now(), message: { mid: 'mid.ECHO1', is_echo: true, text: 'Typed in Business Suite' } }] }] }) },
+  { name: 'fb read', path: '/api/whatsapp-webhook.php', sign: 'mock-wa-secret', body: () => ({ object: 'page', entry: [{ id: '3333', time: Date.now(), messaging: [{ sender: { id: 'PSID1' }, recipient: { id: '3333' }, timestamp: Date.now(), read: { watermark: Date.now() + 5000 } }] }] }) },
+  adm('wa unread', 'wa_unread&vis=1'),
+  adm('wa chats mine', 'wa_chats&view=mine'),
+  adm('wa chats all', 'wa_chats&view=all'),
+  adm('wa chats bot', 'wa_chats&view=bot'),
+  adm('wa chats waiting', 'wa_chats&view=waiting'),
+  adm('wa chats search', 'wa_chats&view=all&q=1001234'),
+  adm('wa chats page', 'wa_chats&view=all&pg=5555'),
+  adm('wa chat', 'wa_chat', undefined, { pathFn: () => AD + 'wa_chat&read=1&id=' + chatId('201001234567') }),
+  adm('wa send', 'wa_send', () => ({ chat_id: chatId('201001234567'), text: 'أهلًا يا منى، حاضر هنساعدك 🙏', reply_to: msgId('wamid.IN4') })),
+  adm('wa send twice', 'wa_send', () => ({ chat_id: chatId('201001234567'), text: 'أهلًا يا منى، حاضر هنساعدك 🙏' })),
+  adm('wa react', 'wa_react', () => ({ chat_id: chatId('201001234567'), message_id: msgId('wamid.IN4'), emoji: '👍' })),
+  adm('wa send fb', 'wa_send', () => ({ chat_id: chatId('fb:PSID1'), text: 'Hi Sara! Prices are on the site.' })),
+  adm('wa send product', 'wa_send_product', () => ({ chat_id: chatId('201001234567'), product_id: 'nfc1', lang: 'ar' })),
+  adm('wa pay link', 'wa_pay_link', () => ({ chat_id: chatId('201001234567'), order_id: one("SELECT id FROM orders WHERE phone = '01001234567' ORDER BY id DESC LIMIT 1")?.id ?? 0 })),
+  adm('wa suggest', 'wa_suggest', undefined, { pathFn: () => AD + 'wa_suggest&id=' + chatId('201229998877') }),
+  adm('wa products', 'wa_products&lang=en'),
+  adm('wa templates', 'wa_templates', undefined, { pathFn: () => AD + 'wa_templates&lang=ar&chat_id=' + chatId('201001234567') }),
+  adm('wa templates status', 'wa_templates_status'),
+  adm('wa window', 'wa_window&phone=01001234567'),
+  adm('wa assign', 'wa_assign', () => ({ chat_id: chatId('201229998877'), user_id: 5 })),
+  adm('wa lead', 'wa_lead', () => ({ chat_id: chatId('201229998877'), status: 'Contacted', note: 'Asked about delivery', name: 'Omar S.' })),
+  adm('wa close', 'wa_close', () => ({ chat_id: chatId('201229998877') })),
+  adm('wa reopen', 'wa_close', () => ({ chat_id: chatId('201229998877'), open: 1 })),
+  adm('wa away', 'wa_away', { away: 1 }),
+  adm('wa back', 'wa_away', { away: 0 }),
+  adm('wa quick save', 'wa_quick_save', { title: 'Delivery fee', body: 'التوصيل 75 ج.م لكل مصر' }),
+  adm('wa quick delete', 'wa_quick_delete', () => ({ id: one('SELECT MAX(id) AS id FROM wa_quick').id })),
+  adm('order shipped to chat', 'order_update', () => ({ id: one("SELECT id FROM orders WHERE phone = '01001234567' AND status NOT IN ('Shipped', 'Delivered', 'Cancelled', 'Returned', 'Awaiting payment') ORDER BY id LIMIT 1")?.id ?? 0, status: 'Shipped' })),
+  adm('bot try', 'bot_try', { text: 'بكام الستاند؟', fresh: 1, channel: 'wa' }),
+  adm('bot try tap', 'bot_try', { tap: 'bot:k:stand', fresh: 0, lang: 'ar' }),
+  adm('bot try ai', 'bot_try', { text: 'عندي كافيه صغير ومش عارف أختار إيه بين الحاجات دي', fresh: 0, ai: 1 }),
+  adm('ai test', 'ai_test', { q: 'Do you deliver to Alexandria? call me 01012345678' }),
+  adm('ou settings', 'ou_settings'),
+  adm('au settings', 'au_settings', undefined, { after: (r) => { if (r.body?.cairo) r.body.cairo = '<now>'; if (r.body && 'closedNow' in r.body) r.body.closedNow = '<now>'; } }),
+  adm('insights', 'insights&days=30'),
+  adm('insights weekly', 'insights_weekly', { on: 1, test: 1 }),
+  adm('insights xlsx', 'insights_xlsx&days=7'),
+  adm('tg daily test', 'tg_daily_test', {}, { after: () => {} }),
+  adm('sm subscribe', 'sm_subscribe', { page: '5555' }),
+  adm('wa settings test', 'wa_settings&test=1'),
+  adm('wa chat delete', 'wa_chat_delete', () => ({ id: chatId('fb:PSID2') })),
+  adm('tg unlink', 'tg_unlink', {}),
   adm('team save new', 'team_save', { name: 'New Seller', email: 'seller.test@example.test', password: 'longpassword', role: 'sales', ref_code: 'ns-1', active: 1, notify: 0 }),
   adm('team save self demote', 'team_save', { id: 5, name: 'Golden Recorder', email: 'golden@example.test', role: 'sales', active: 1 }),
   adm('team security', 'team_security', { ask_location: 1 }),
@@ -262,6 +362,9 @@ for (const s of steps) {
   if (s.before) await s.before();
   const r = await call(s);
   if (s.after) s.after(r);
+  // The Worker answers a webhook first and replies to the customer after it (the bot, Claude): give that a moment, like a
+  // customer typing, before the next message (PHP's test server only takes the next request once that's done anyway).
+  if (/webhook/.test(s.path ?? '')) await sleep(600);
   out.push(r);
 }
 await sleep(1500); // the Worker sends emails and outside calls after answering
@@ -288,6 +391,13 @@ const tables = {
   month_reports: 'SELECT month FROM month_reports ORDER BY month', ops_errors: 'SELECT area, message, count FROM ops_errors ORDER BY id',
   reviews: 'SELECT * FROM product_reviews ORDER BY id', qr: 'SELECT id, customer_id, name, review_link, cid, place_id, maps, lat, lng, target, card_lang, page, views FROM qr_businesses ORDER BY id',
   qr_ledger: 'SELECT customer_id, delta, reason, business_id, order_id FROM qr_ledger ORDER BY id',
+  wa_chats: 'SELECT * FROM wa_chats WHERE id > (SELECT COALESCE(MAX(id), 0) - 12 FROM wa_chats) ORDER BY id',
+  wa_messages: 'SELECT id, chat_id, wamid, dir, kind, body, media_path, media_mime, media_name, media_size, status, error, user_id, meta FROM wa_messages WHERE id > (SELECT COALESCE(MAX(id), 0) - 60 FROM wa_messages) ORDER BY id',
+  bot_events: 'SELECT chat_id, kind, item, how, said FROM bot_events WHERE id > (SELECT COALESCE(MAX(id), 0) - 40 FROM bot_events) ORDER BY id',
+  order_updates: 'SELECT order_id, event, how, detail, chat_id FROM order_updates ORDER BY id', auto_sent: 'SELECT kind, ref, how, chat_id FROM auto_sent ORDER BY id',
+  ai_log: 'SELECT chat_id, input_tokens, output_tokens, cache_read, cache_write, cost, handover, error FROM ai_log ORDER BY id', wa_quick: 'SELECT * FROM wa_quick ORDER BY id',
+  users_chat: 'SELECT id, wa_agent, wa_away, tg_chat_id, tg_name FROM users ORDER BY id',
+  kv_wa: "SELECT key, value FROM kv WHERE key LIKE 'wa.%' AND key NOT LIKE 'wa.tg_code.%' ORDER BY key",
 };
 const saved = Object.fromEntries(Object.entries(tables).map(([k, sql]) => [k, q(sql)]));
 const sent = (await mockLog()).sort((a, b) => JSON.stringify([a.kind, a.to ?? a.path, a.subject ?? '']).localeCompare(JSON.stringify([b.kind, b.to ?? b.path, b.subject ?? ''])));

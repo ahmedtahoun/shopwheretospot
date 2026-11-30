@@ -11,7 +11,7 @@ trap cleanup EXIT
 tools/golden/prepare-data.sh "$SRC" "$WORK/data" >/dev/null
 export WRANGLER_PERSIST="$WORK/state"
 tools/d1/import.sh "$WORK/data/shop.sqlite" --local >/dev/null
-npx wrangler dev --local --persist-to "$WORK/state" --port 8096 --ip 127.0.0.1 --show-interactive-dev-session=false >"$WORK/wrangler.log" 2>&1 &
+npx wrangler dev --local --persist-to "$WORK/state" --port 8096 --ip 127.0.0.1 --show-interactive-dev-session=false --var COUNT_QUERIES:1 --var SITE_URL:http://localhost:8099 >"$WORK/wrangler.log" 2>&1 &
 for i in $(seq 90); do curl -sf -m 3 http://127.0.0.1:8096/__health >/dev/null && break; sleep 1; done
 rm -rf ../_shop-golden/worker-local
 node tools/golden/record.mjs http://127.0.0.1:8096 "$WORK/data/shop.sqlite" ../_shop-golden/worker-local | tail -1

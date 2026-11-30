@@ -18,14 +18,24 @@ cat > api/config.local.php <<PHPCFG
 <?php return ['site_url' => 'http://localhost:8099',
   'meta' => ['pixel_id' => '123456789', 'capi_token' => 'mock-capi', 'graph_url' => '$M'],
   'bosta' => ['api_key' => 'mock-bosta', 'base_url' => '$M/bosta', 'business_location_id' => 'loc1'],
-  'paymob' => ['base_url' => '$M', 'secret_key' => 'egy_sk_mock', 'public_key' => 'egy_pk_mock', 'hmac_secret' => 'mock-hmac', 'card_integration_id' => 111, 'wallet_integration_id' => 222]];
+  'paymob' => ['base_url' => '$M', 'secret_key' => 'egy_sk_mock', 'public_key' => 'egy_pk_mock', 'hmac_secret' => 'mock-hmac', 'card_integration_id' => 111, 'wallet_integration_id' => 222],
+  'whatsapp' => ['token' => 'mock-wa', 'phone_number_id' => '1111', 'app_secret' => 'mock-wa-secret', 'verify_token' => 'mock-verify', 'waba_id' => '2222', 'graph_url' => '$M'],
+  'social' => ['page_id' => '3333', 'page_token' => 'mock-page', 'ig_id' => '4444', 'graph_url' => '$M',
+    'pages' => [['label' => 'Second Brand', 'page_id' => '5555', 'ig_id' => '6666', 'page_token' => 'mock-page2']]],
+  'telegram' => ['bot_token' => 'mock-tg', 'api_url' => '$M'],
+  'anthropic' => ['api_key' => 'mock-anthropic']];
 PHPCFG
 tools/golden/prepare-data.sh "$SRC" "$WORK/data" >/dev/null
+# PHP ran its timed checks (reminders, summaries, follow-ups) from webhooks and dashboard polls too; the Worker runs them
+# from its cron. The test leaves them out on both sides (PHP skips them while tg_remind_run is in the future).
+sqlite3 "$WORK/data/shop.sqlite" "INSERT OR REPLACE INTO kv (key, value) VALUES ('wa.tg_remind_run', '9999999999')"
 cp "$WORK/data/shop.sqlite" "$WORK/start.sqlite"
 printf 'mock-bosta-secret' > "$WORK/data/bosta-webhook-secret.txt"
 touch "$WORK/data/bosta-sync.txt"   # the PHP shop syncs Bosta at most every 2 hours: not during the test
+printf 'test-setup-key' > "$WORK/data/SETUP_KEY.txt"   # payment links: a test key on both sides, never the live one
+# Product photos for WhatsApp (made with GD in PHP) come to the Worker with R2 (Phase 6): PHP runs without GD here, so both send the card as text.
 printf '#!/bin/sh\nexec node %s\n' "$PWD/tools/golden/sendmail-stub.mjs" > "$WORK/sendmail"; chmod +x "$WORK/sendmail"
-WTS_DATA_DIR="$WORK/data" php -d sendmail_path="$WORK/sendmail" -d display_errors=0 -S 127.0.0.1:8099 -t . ../.claude/router.php >"$WORK/php.log" 2>&1 & PHP=$!
+ANTHROPIC_BASE_URL="$M" WTS_DATA_DIR="$WORK/data" php -d disable_functions=imagecreatetruecolor -d sendmail_path="$WORK/sendmail" -d display_errors=0 -S 127.0.0.1:8099 -t . ../.claude/router.php >"$WORK/php.log" 2>&1 & PHP=$!
 sleep 1.5
 curl -s -X POST $M/__reset >/dev/null
 node tools/golden/scenario.mjs http://127.0.0.1:8099 "$WORK/data/shop.sqlite" "$OUT/php.json"
@@ -41,10 +51,13 @@ npx wrangler dev --local --persist-to "$WORK/state" --port 8097 --ip 127.0.0.1 -
   --var META_PIXEL_ID:123456789 --var META_CAPI_TOKEN:mock-capi --var META_GRAPH_URL:$M \
   --var PAYMOB_BASE_URL:$M --var PAYMOB_SECRET_KEY:egy_sk_mock --var PAYMOB_PUBLIC_KEY:egy_pk_mock --var PAYMOB_HMAC_SECRET:mock-hmac \
   --var BOSTA_API_KEY:mock-bosta --var BOSTA_BASE_URL:$M/bosta --var BOSTA_LOCATION_ID:loc1 --var BOSTA_WEBHOOK_SECRET:mock-bosta-secret \
-  --var PAYMOB_CARD_INTEGRATION_ID:111 --var PAYMOB_WALLET_INTEGRATION_ID:222 >"$WORK/wrangler.log" 2>&1 & WR=$!
+  --var PAYMOB_CARD_INTEGRATION_ID:111 --var PAYMOB_WALLET_INTEGRATION_ID:222 --var COUNT_QUERIES:1 --var SETUP_KEY:test-setup-key \
+  --var WA_TOKEN:mock-wa --var WA_PHONE_NUMBER_ID:1111 --var WA_APP_SECRET:mock-wa-secret --var WA_VERIFY_TOKEN:mock-verify --var WA_WABA_ID:2222 --var WA_GRAPH_URL:$M \
+  --var "SOCIAL_CONFIG:{\"page_id\":\"3333\",\"page_token\":\"mock-page\",\"ig_id\":\"4444\",\"graph_url\":\"$M\",\"pages\":[{\"label\":\"Second Brand\",\"page_id\":\"5555\",\"ig_id\":\"6666\",\"page_token\":\"mock-page2\"}]}" \
+  --var TELEGRAM_BOT_TOKEN:mock-tg --var TELEGRAM_API_URL:$M --var ANTHROPIC_API_KEY:mock-anthropic --var ANTHROPIC_BASE_URL:$M --var BOT_NO_PAUSE:1 >"$WORK/wrangler.log" 2>&1 & WR=$!
 for i in $(seq 90); do curl -sf -m 3 http://127.0.0.1:8097/__health >/dev/null && break; sleep 1; done
 curl -s -X POST $M/__reset >/dev/null
 DB=$(ls -t "$WORK"/state/v3/d1/miniflare-D1DatabaseObject/*.sqlite | head -1)
 node tools/golden/scenario.mjs http://127.0.0.1:8097 "$DB" "$OUT/worker.json"
-cp "$WORK/wrangler.log" "$OUT/wrangler.log"; cp "$WORK/php.log" "$OUT/php.log"
+sleep 3; cp "$WORK/wrangler.log" "$OUT/wrangler.log"; cp "$WORK/php.log" "$OUT/php.log"
 node tools/golden/compare-writes.mjs "$OUT/php.json" "$OUT/worker.json"

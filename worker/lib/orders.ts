@@ -1,6 +1,7 @@
 // Order status changes used by checkout and payments (port of set_order_status, confirm_online_order and
 // expire_unpaid_orders). The WhatsApp "shipped / delivered" messages and review requests that a status change can
 // start come with the messaging and admin ports; checkout never moves an order to Shipped or Delivered.
+import { orderUpdateQueue } from './order-updates';
 import { round, phpInt, phpTrim } from './php';
 import { money, type Row } from './catalog';
 import { type Shop, ShopError, ORDER_STATUSES, stockAfter, orderPaid, paymentStmt, activityStmt, orderNumber, findLead, phoneKey, emailKey, touchLead, insertLead,
@@ -40,7 +41,9 @@ export async function setOrderStatus(s: Shop, id: number, status: string, notes:
   }
   if (!isOpen && wasOpen) stmts.push(s.db.prepare("DELETE FROM payments WHERE order_id = ? AND method = 'cod' AND note = 'Collected on delivery' AND created_by IS NULL").bind(id));
   await s.db.batch(stmts);
-  // Delivered: ask the customer for a review after answering (the WhatsApp shipped/delivered message comes with the messaging port).
+  // Shipped / delivered: the customer hears on WhatsApp (order-updates), after this is saved.
+  if (!quiet && status !== o.status && ['Shipped', 'Delivered'].includes(status)) await orderUpdateQueue(s, id, status.toLowerCase());
+  // Delivered: ask the customer for a review after answering.
   if (!quiet && status === 'Delivered' && o.status !== 'Delivered') {
     s.later((async () => {
       const { reviewRequestSend } = await import('../api/review');

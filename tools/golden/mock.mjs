@@ -36,6 +36,29 @@ createServer(async (req, res) => {
   if (url.pathname.startsWith('/bosta/deliveries/business/')) return reply(200, { success: true, data: { trackingNumber: url.pathname.split('/').pop(), state: { code: 24 } } });
   if (url.pathname === '/bosta/deliveries/mass-awb') return reply(200, { success: true, data: Buffer.from('%PDF-1.4 mock waybill').toString('base64') });
   // Telegram Bot API.
+  if (/^\/bot[^/]+\/getMe$/.test(url.pathname)) return reply(200, { ok: true, result: { id: 42, is_bot: true, username: 'wts_test_bot' } });
   if (url.pathname.startsWith('/bot')) return reply(200, { ok: true, result: { message_id: ++n } });
+  // Claude (Messages API): a short JSON answer, like the shop's assistant gives.
+  if (url.pathname === '/v1/messages') {
+    const last = JSON.stringify(body?.messages?.at(-1)?.content ?? '');
+    const handover = /شكوى|complaint/.test(last);
+    return reply(200, { id: 'msg_mock_' + (++n), type: 'message', role: 'assistant', model: body?.model ?? 'claude-haiku-5-5', stop_reason: 'end_turn', stop_sequence: null,
+      content: [{ type: 'text', text: JSON.stringify({ reply: handover ? 'حد من الفريق هيرد عليك حالًا 🙏' : 'الستاند أكريليك ومناسب جوه المحل 👌', handover, product_id: handover ? '' : 'nfc-qr-stand' }) }],
+      usage: { input_tokens: 1200, output_tokens: 40, cache_read_input_tokens: 0, cache_creation_input_tokens: 1100 } });
+  }
+  // WhatsApp Cloud API and the Messenger Platform (Graph API).
+  let g;
+  if ((g = url.pathname.match(/^\/v[\d.]+\/(\d+)\/messages$/)) && req.method === 'POST') {
+    if (body?.messaging_product === 'whatsapp') return reply(200, body.status ? { success: true } : { messaging_product: 'whatsapp', messages: [{ id: 'wamid.OUT' + (++n) }] });
+    return reply(200, body?.sender_action ? { recipient_id: body?.recipient?.id } : { recipient_id: body?.recipient?.id, message_id: 'mid.OUT' + (++n) });
+  }
+  if ((g = url.pathname.match(/^\/v[\d.]+\/(\d+)\/message_templates$/))) {
+    if (req.method === 'POST') return reply(200, { id: 'tpl' + (++n), status: 'PENDING', category: body?.category });
+    return reply(200, { data: [{ name: 'wts_follow_up', language: 'ar', status: 'APPROVED', category: 'MARKETING' }, { name: 'wts_order_shipped', language: 'ar', status: 'APPROVED', category: 'UTILITY' }] });
+  }
+  if (/^\/v[\d.]+\/\d+\/subscribed_apps$/.test(url.pathname)) return reply(200, req.method === 'POST' ? { success: true } : { data: [{ id: '777', subscribed_fields: ['messages'] }] });
+  if (/^\/v[\d.]+\/\d+$/.test(url.pathname) && url.searchParams.get('fields') === 'access_token') return reply(200, { access_token: 'page-own-' + url.pathname.split('/').pop(), id: url.pathname.split('/').pop() });
+  if (/^\/v[\d.]+\/PSID\d+$/.test(url.pathname)) return reply(200, { first_name: 'Sara', last_name: 'Messenger', id: url.pathname.split('/').pop() });
+  if (/^\/v[\d.]+\/IGSID\d+$/.test(url.pathname)) return reply(200, { name: 'Insta Person', username: 'insta.person', id: url.pathname.split('/').pop() });
   return reply(200, { ok: true });
 }).listen(port, '127.0.0.1', () => console.log('mock on', port));

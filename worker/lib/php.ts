@@ -45,7 +45,25 @@ export const rawurlencode = (s: string): string =>
 
 // json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES). PHP still escapes U+2028 / U+2029.
 export const phpJson = (data: unknown): string =>
-  JSON.stringify(data).replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+  (encodeJson(data) ?? 'null').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+
+// JSON.stringify, except that a Map is a PHP array with keys in their own order (numeric-looking keys stay where
+// they are, where a JS object would sort them first) and an empty Map is [] like an empty PHP array.
+function encodeJson(v: unknown): string | undefined {
+  if (v instanceof Map) {
+    if (!v.size) return '[]';
+    const parts: string[] = [];
+    for (const [k, x] of v) { const e = encodeJson(x); parts.push(JSON.stringify(String(k)) + ':' + (e ?? 'null')); }
+    return '{' + parts.join(',') + '}';
+  }
+  if (Array.isArray(v)) return '[' + v.map((x) => encodeJson(x) ?? 'null').join(',') + ']';
+  if (v !== null && typeof v === 'object' && typeof (v as { toJSON?: unknown }).toJSON !== 'function') {
+    const parts: string[] = [];
+    for (const [k, x] of Object.entries(v)) { const e = encodeJson(x); if (e !== undefined) parts.push(JSON.stringify(k) + ':' + e); }
+    return '{' + parts.join(',') + '}';
+  }
+  return JSON.stringify(v);
+}
 
 // PHP's (string) cast of a number: integers without ".0", other floats in shortest form (same as JS here).
 export const str = (v: unknown): string => (v === null || v === undefined ? '' : typeof v === 'boolean' ? (v ? '1' : '') : String(v));

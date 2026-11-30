@@ -39,7 +39,8 @@ function tg_secret(): string
 function tg_api(string $method, array $params = []): array
 {
     if (!tg_ready()) throw new ShopError('Telegram isn’t set up yet (no bot token in api/config.local.php).');
-    $ch = curl_init('https://api.telegram.org/bot' . tg_token() . '/' . $method);
+    // 'api_url' only for the write tests (tools/golden), which point it at a stand-in.
+    $ch = curl_init(rtrim((string) (((array) (cfg('telegram') ?: []))['api_url'] ?? 'https://api.telegram.org'), '/') . '/bot' . tg_token() . '/' . $method);
     curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_CONNECTTIMEOUT => 5,
         CURLOPT_HTTPHEADER => ['Content-Type: application/json'], CURLOPT_POSTFIELDS => json_encode($params, JSON_UNESCAPED_UNICODE)]);
     $raw = curl_exec($ch);

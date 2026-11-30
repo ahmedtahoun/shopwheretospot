@@ -1,6 +1,7 @@
 // Abandoned checkouts (port of api/abandoned.php): the checkout form saves who and what once there's a phone number.
 // Ordered → closed. Left 30 minutes → a lead for the team with a link that puts the same cart back.
 // PHP checked for due drafts on each checkout_draft request; the Worker does the same, and the cron does it too.
+import { auCart } from './automations';
 import { round, numberFormat, phpTrim, phpInt, phpFloat, mbSubstr, validEmail, phpJsonU } from './php';
 import { type Row } from './catalog';
 import { type Shop, strIn, phoneKey, emailKey, findLead, touchLead, insertLead, logActivity, orderNumber, opsError, today } from './shop';
@@ -71,7 +72,7 @@ export async function abandonedDue(s: Shop): Promise<void> {
         await notifyNewLead(s, { name: d.name || d.phone, contact, cat: 'Abandoned checkout · EGP ' + numberFormat(phpFloat(d.total)), source: 'Abandoned checkout', notes: note });
       }
       await s.db.prepare("UPDATE checkout_drafts SET status = 'abandoned', abandoned_at = datetime('now'), lead_id = ? WHERE id = ?").bind(leadId, d.id).run();
-      // The automatic "complete your order" message to the customer comes with the messaging port (api/automations.php au_cart).
+      try { await auCart(s, d, leadId); } catch (e) { await opsError(s, 'Leads', 'The cart reminder could not be sent', e); }
     } catch (e) {
       await opsError(s, 'Leads', 'An abandoned checkout could not be turned into a lead', e);
     }
