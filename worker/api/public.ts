@@ -3,7 +3,7 @@
 // reviews, order tracking. Logo uploads and "sell with us" files wait for the photo storage (R2) port.
 import { phpJson, round, mbSubstr, phpInt, phpFloat, phpStr, validEmail, phpJsonU } from '../lib/php';
 import { loadProducts, loadBrands, money, type Row } from '../lib/catalog';
-import { seoLookups, seoItem, type Ctx } from '../lib/seo';
+import { seoLookups, seoItem, memo, type Ctx } from '../lib/seo';
 import { bostaAreas, bostaZones, areaSearch, areaSuggest } from '../lib/areas';
 import { type Shop, ShopError, makeShop, readBody, strIn, tooManyAttempts, recordAttempt, logActivity, opsError, orderNumber, orderPaid, phoneKey, emailKey,
   findLead, touchLead, insertLead, leadFromOrder, promoCheck, promoLabel, createOrder, today, afterReply } from '../lib/shop';
@@ -77,7 +77,12 @@ async function orderByContact(s: Shop, b: Row): Promise<[number, Row]> {
 
 async function actions(s: Shop, url: URL, ctx: Ctx, action: string): Promise<void> {
   const method = s.request.method;
-  if (action === 'catalog' && method === 'GET') out(s, await catalog(s, ctx), 200, paymobIsTest(s) ? 0 : 60);
+  if (action === 'catalog' && method === 'GET') {
+    // The same for every visitor until the catalogue changes: built once (lib/seo.ts memo), like the home page.
+    const text = await memo(ctx, 'catalog', async () => phpJson(await catalog(s, ctx)));
+    const cache = paymobIsTest(s) ? 0 : 60;
+    throw new Answer(new Response(text, { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': cache > 0 ? 'public, max-age=' + cache : 'no-store' } }));
+  }
   if (action === 'draft_cart' && method === 'GET') out(s, { items: await draftCart(s, url.searchParams.get('t') ?? '') });
   if (action === 'areas' && method === 'GET') {
     const cities = bostaAreas();

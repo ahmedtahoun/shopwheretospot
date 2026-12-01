@@ -189,7 +189,7 @@ export async function seoCatalog(c: Ctx, ar: boolean): Promise<Row[]> {
   return [...cats.values()].filter((x) => x.products.length);
 }
 
-export async function seoSitemap(c: Ctx): Promise<string> {
+async function seoSitemapBuild(c: Ctx): Promise<string> {
   let x = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n';
   const page = (loc: string, lastmod = '', images: string[] = [], alt = '') => {
     let s = '  <url><loc>' + esc(loc) + '</loc>' + (lastmod ? '<lastmod>' + lastmod.slice(0, 10) + '</lastmod>' : '');
@@ -206,7 +206,7 @@ export async function seoSitemap(c: Ctx): Promise<string> {
   return x + '</urlset>\n';
 }
 
-export async function seoFeed(c: Ctx): Promise<string> {
+async function seoFeedBuild(c: Ctx): Promise<string> {
   let x = '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel>\n' +
     '<title>' + SEO_SITE + '</title><link>' + esc(seoBase(c)) + '</link><description>Where To Spot shop, ' + MARKET.country_en + '. Prices in ' + MARKET.currency + '.</description>\n';
   for (const p of await seoProducts(c)) {
@@ -226,7 +226,7 @@ export async function seoFeed(c: Ctx): Promise<string> {
   return x + '</channel></rss>\n';
 }
 
-export async function seoLlms(c: Ctx): Promise<string> {
+async function seoLlmsBuild(c: Ctx): Promise<string> {
   const b = seoBase(c);
   let t = '# Where To Spot\n\n> Online shop and marketing studio in Egypt (6th of October City, Giza). Sells NFC Google-review cards and stands, ' +
     'acrylic display stands, Korean skincare, specialty coffee from partner roasters, and monthly lead-generation marketing plans. ' +
@@ -253,7 +253,7 @@ export async function seoLlms(c: Ctx): Promise<string> {
   return t;
 }
 
-export async function seoHomeBlock(c: Ctx): Promise<string> {
+async function seoHomeBlockBuild(c: Ctx): Promise<string> {
   let out = '';
   const b = seoBase(c);
   const brands = await loadBrands(c.db, true);
@@ -272,3 +272,26 @@ export async function seoHomeBlock(c: Ctx): Promise<string> {
   }
   return out;
 }
+
+// ---------- built once, until the catalogue changes ----------
+// The home page's product list, the sitemap, llms.txt and the feed are the same for everyone until a product, photo,
+// category or brand changes (or the day turns). Each is kept in the Worker's memory with a one-query fingerprint of
+// those tables, and only built again when the fingerprint changes: building them costs ~10 ms of CPU, more than the
+// free plan's per-request budget allows on the busiest pages. (PHP rewrote these files when products changed.)
+const CATALOG_SIG = `SELECT date('now') || '#' || (SELECT coalesce(max(updated_at), '') || '|' || count(*) || '|' || total(stock) FROM products)
+  || '#' || (SELECT count(*) || '|' || coalesce(max(id), 0) || '|' || total(sort) FROM product_images)
+  || '#' || (SELECT coalesce(group_concat(key || label || coalesce(label_ar, '') || sort, ','), '') FROM categories)
+  || '#' || (SELECT coalesce(group_concat(id || slug || name || coalesce(name_ar, '') || active || coalesce(sort, '') || coalesce(tagline, '') || coalesce(about, '') || coalesce(logo, ''), ','), '') FROM brands) AS v`;
+const built = new Map<string, { sig: string; text: string }>();
+export async function memo(c: Ctx, name: string, build: (c: Ctx) => Promise<string>): Promise<string> {
+  const sig = String((await c.db.prepare(CATALOG_SIG).first<Row>())?.v ?? '') + '#' + c.base;
+  const hit = built.get(name);
+  if (hit && hit.sig === sig) return hit.text;
+  const text = await build(c);
+  built.set(name, { sig, text });
+  return text;
+}
+export const seoSitemap = (c: Ctx): Promise<string> => memo(c, 'sitemap', seoSitemapBuild);
+export const seoFeed = (c: Ctx): Promise<string> => memo(c, 'feed', seoFeedBuild);
+export const seoLlms = (c: Ctx): Promise<string> => memo(c, 'llms', seoLlmsBuild);
+export const seoHomeBlock = (c: Ctx): Promise<string> => memo(c, 'home', seoHomeBlockBuild);

@@ -215,3 +215,16 @@ Some answers depend on today's date ("last 30 days"), so compare against a recor
 - Tests: write test 269 steps (uploads, the 1994 px photo shrunk, order files, logos, "Sell with us", the photo card,
   backups) with PHP using GD again: 0 differences apart from 2 timing ones (minutes between messages in a slower run).
   Photo bytes and sizes differ by design (two image libraries) and are left out of the comparison. Reads: 154 match.
+
+## Phase 7 notes (rehearsal)
+
+- **Fresh live data** (1 Dec, copied with SQLite's `.backup` on the server, never touching the live file): 65 orders, 291
+  chats, 2,195 messages, loaded into the test D1 with `tools/d1/import.sh --remote`; 259 files into R2 with
+  `tools/r2/import-files.sh` (it retries a refused upload once). Kept in `../_shop-rehearsal-2026-12-01` (customer data:
+  never in the repo).
+- **CPU, measured on Cloudflare** (`wrangler tail` reports cpuTime): the home page took ~11 ms (free plan: 10 ms) because it
+  built the catalogue in two languages on every visit. The home block, sitemap, llms.txt, feed and the catalogue API are
+  now built once and kept in the Worker's memory until a one-query fingerprint of products, photos, categories and
+  brands changes (`memo()` in lib/seo.ts). Now: home 2 ms, Arabic home 5, catalogue 1, sitemap 0, product pages 4;
+  median of all requests 3 ms. Only the first request on a fresh copy of the Worker goes over (max 20–24 ms), and every
+  request succeeded (Cloudflare didn't stop any). Write test: 269 steps, 0 differences with the cache.

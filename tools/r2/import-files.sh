@@ -16,7 +16,12 @@ list() { # key<TAB>file
 put() {
   key=$1; f=$2
   type=$(file --mime-type -b "$f")
-  npx wrangler r2 object put "shop-files/$key" --file "$f" --content-type "$type" $WHERE >/dev/null 2>&1 && echo "ok $key" || echo "FAILED $key"
+  # Once more after a pause when Cloudflare refuses one (it does now and then with several uploads at once).
+  for try in 1 2; do
+    npx wrangler r2 object put "shop-files/$key" --file "$f" --content-type "$type" $WHERE >/dev/null 2>&1 && { echo "ok $key"; return; }
+    sleep 3
+  done
+  echo "FAILED $key"
 }
 # Six at a time.
 list | { n=0; while IFS=$'\t' read -r key f; do put "$key" "$f" </dev/null & n=$((n + 1)); if [ $((n % 6)) -eq 0 ]; then wait; fi; done; wait; } | tee /dev/stderr | grep -c '^ok' | xargs -I{} echo "{} files copied"
