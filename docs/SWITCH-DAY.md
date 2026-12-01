@@ -60,6 +60,12 @@ Tested on 1 Dec: `switch-day.sh keys --dry` found all 25 keys.
 
 The old server keeps working all evening: nothing there is changed except the one cron line.
 
+## Deploying from GitHub
+
+`.github/workflows/deploy-cloudflare.yml` checks the code and deploys on every push to the `cloudflare` branch. It deploys
+once the repository has the secret `CLOUDFLARE_API_TOKEN` (until then it checks the code and skips the deploy). After
+switch day, merge `cloudflare` into `main` and change the workflow's branch to `main`.
+
 ## After
 
 - The copy in `../_shop-switch-<date>` and the rehearsal copy in `../_shop-rehearsal-2026-12-01` hold customer data:
