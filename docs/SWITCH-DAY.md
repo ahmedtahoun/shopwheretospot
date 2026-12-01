@@ -7,10 +7,10 @@ Nothing on the old server is deleted, so going back takes about 5 minutes (see t
 
 1. **Brevo** (emails: new-order alerts, password resets, cart reminders). This is the only new key; the Cloudflare
    Worker can't send email by itself.
-   - Make a free account at brevo.com (300 emails a day).
-   - Senders & IP → Domains → add `wheretospot.com`, then put the DNS records it shows into Cloudflare DNS
-     (DKIM and the Brevo code; keep the existing SPF/DMARC and add Brevo to SPF if it asks).
-   - SMTP & API → API keys → create one. Keep it for step 3; don't send it in chat.
+   - Use the Brevo account you already have (Gmail already sends as info@wheretospot.com through it, and
+     wheretospot.com already has Brevo's DNS records). Check Senders & IP → Domains shows `wheretospot.com`
+     as authenticated.
+   - SMTP & API → API keys → create a new one named "shop". Keep it for step 3; don't send it in chat.
 2. **Pick a quiet evening**, ideally with nobody mid-order. Have your phone ready for a WhatsApp message and a small
    Paymob payment.
 
