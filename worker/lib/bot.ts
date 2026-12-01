@@ -167,9 +167,14 @@ export function botWords(list: string): string[] {
 
 const quote = (t: string) => t.replace(/[.\\+*?[^\]$(){}=!<>|:\-#/]/g, '\\$&');
 // Arabic words also match inside a longer word ("والتوصيل", "بالسعر"); English ones only as whole words.
+const hitRe = new Map<string, RegExp | null>(); // per keyword: its whole-word pattern (null = Arabic, matched inside words)
 export function botHit(norm: string, kw: string): boolean {
-  if (ARABIC.test(kw)) return norm.includes(kw);
-  return new RegExp('(?<![\\p{L}\\p{N}])' + quote(kw) + '(?![\\p{L}\\p{N}])', 'u').test(norm);
+  let re = hitRe.get(kw);
+  if (re === undefined) {
+    re = ARABIC.test(kw) ? null : new RegExp('(?<![\\p{L}\\p{N}])' + quote(kw) + '(?![\\p{L}\\p{N}])', 'u');
+    if (hitRe.size < 5000) hitRe.set(kw, re);
+  }
+  return re === null ? norm.includes(kw) : re.test(norm);
 }
 
 export const botHas = (norm: string, list: string): boolean => botWords(list).some((kw) => botHit(norm, kw));
@@ -184,22 +189,42 @@ const BOT_SYNONYMS: Record<string, string> = {
 };
 
 // Close enough for a typo ("التوصل" for "التوصيل"): one letter off, in a word of 4 letters or more.
+// A message's words for botNear (letters, not bytes), with and without the Arabic "ال" / "بال" / "وال" in front
+// ("الاثيوبي" ~ "اثيوبيا"). Kept for the last few messages, since every keyword is compared with the same message.
+const nearMemo = new Map<string, string[][]>();
+function nearWords(norm: string): string[][] {
+  let w = nearMemo.get(norm);
+  if (!w) {
+    w = [];
+    for (const x of norm.split(/\s+/u)) { w.push([...x]); const m = /^(?:وال|بال|ال)(.{3,})$/u.exec(x); if (m) w.push([...m[1]]); }
+    if (nearMemo.size > 200) nearMemo.clear();
+    nearMemo.set(norm, w);
+  }
+  return w;
+}
+
 export function botNear(norm: string, kw: string): boolean {
   if (mbLen(kw) < 4 || kw.includes(' ')) return false;
   const k = [...kw];
-  const words: string[] = [];
-  // "الاثيوبي" ~ "اثيوبيا": also without the Arabic "ال" / "بال" / "وال" in front.
-  for (const w of norm.split(/\s+/u)) { words.push(w); const m = /^(?:وال|بال|ال)(.{3,})$/u.exec(w); if (m) words.push(m[1]); }
-  for (const w of words) {
-    const a = [...w];
+  for (const a of nearWords(norm)) {
     if (Math.abs(a.length - k.length) > 1 || a.length < 4) continue;
+    // One letter off at most: with equal lengths, one different letter; otherwise one letter more or less.
+    if (a.length === k.length) {
+      let diff = 0;
+      for (let i = 0; i < a.length && diff <= 2; i++) if (a[i] !== k[i]) diff++;
+      // Same length: within one edit only if at most one letter differs.
+      if (diff <= 1) return true;
+      continue;
+    }
     let prev = Array.from({ length: k.length + 1 }, (_, i) => i);
     for (let i = 0; i < a.length; i++) {
       const cur = [i + 1];
-      for (let j = 0; j < k.length; j++) cur.push(Math.min(prev[j + 1] + 1, cur[j] + 1, prev[j] + (a[i] === k[j] ? 0 : 1)));
+      let best = i + 1;
+      for (let j = 0; j < k.length; j++) { const v = Math.min(prev[j + 1] + 1, cur[j] + 1, prev[j] + (a[i] === k[j] ? 0 : 1)); cur.push(v); if (v < best) best = v; }
+      if (best > 1) break; // every path already costs more than one edit
       prev = cur;
+      if (i === a.length - 1 && prev[prev.length - 1] <= 1) return true;
     }
-    if (prev[prev.length - 1] <= 1) return true;
   }
   return false;
 }

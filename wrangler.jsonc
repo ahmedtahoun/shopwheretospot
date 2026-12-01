@@ -10,6 +10,9 @@
   "workers_dev": true,
   "preview_urls": false,
   "observability": { "enabled": true },
+  // Smart Placement: Cloudflare runs the Worker near the database (D1 is in Western Europe) when that's faster than near
+  // the visitor. Dashboard pages make ~30 database calls one after another, so each trip counts.
+  "placement": { "mode": "smart" },
   // Runs before every `wrangler dev` and `wrangler deploy`: fills dist/ with the public files.
   "build": { "command": "node tools/build/assets.mjs", "watch_dir": "worker" },
   "assets": {
