@@ -157,18 +157,51 @@ H.dashboard = async ({ s, q }) => {
   const money = revenue || own;
   const scope = own ? ' AND rep_id = ' + phpInt(u.id) : '';
   const valid = "status NOT IN ('Cancelled','Returned','Awaiting payment')";
-  const k = (await first(s, `SELECT COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc))!;
+  const month = cairoMonth();
+  const lastDayIncl = addDays(endDay, -1);
+  // Every query is started now and its answer used below in the same order as before: the page waits for the database
+  // once instead of ~30 times in a row (each round trip to D1 adds up). Nothing here writes.
+  const go = <T>(p: Promise<T>): Promise<T> => { p.catch(() => {}); return p; };
+  const P = {
+    k: go(first(s, `SELECT COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
+    byDay: go(all(s, `SELECT created_at, total FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
+    status: go(all(s, 'SELECT status, COUNT(*) n FROM orders WHERE 1' + scope + ' GROUP BY status')),
+    items: go(all(s, `SELECT items FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
+    sources: go(all(s, `SELECT COALESCE(source, 'Website') AS source, COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope} GROUP BY 1 ORDER BY revenue DESC`, fromUtc, toUtc)),
+    low: !own && !ordersOnly ? go(all(s, "SELECT id, name, stock, variants FROM products WHERE status = 'Active' AND cat != 'services'")) : null,
+    recent: go(all(s, "SELECT o.*, u.name AS rep_name FROM orders o LEFT JOIN users u ON u.id = o.rep_id WHERE o.status != 'Awaiting payment'" + scope.replace('rep_id', 'o.rep_id') + ' ORDER BY o.id DESC LIMIT 6')
+      .then((rows) => Promise.all(rows.map((o) => orderOut(s, o))))),
+    follow: hasPerm(u, 'leads') ? go(all(s, `SELECT l.id, l.name, l.contact, l.cat, l.notes, l.status, l.follow_up, u.name AS assigned_name FROM leads l LEFT JOIN users u ON u.id = l.assigned_to
+      WHERE l.follow_up IS NOT NULL AND l.follow_up <= ? AND l.status NOT IN ('Won','Lost')` + (own ? ' AND (l.assigned_to = ' + phpInt(u.id) + ' OR l.assigned_to IS NULL)' : '') + `
+      ORDER BY l.follow_up, l.id LIMIT 12`, today)) : null,
+    backup: hasPerm(u, 'backups') ? go(backupList(s)) : null,
+    oq: hasPerm(u, 'sell') && !ordersOnly ? go(first(s, "SELECT COUNT(*) n, COALESCE(SUM(total), 0) v FROM quotes WHERE status IN ('Draft','Sent') AND (valid_until IS NULL OR valid_until >= ?)" + scope.replace('rep_id', 'quotes.rep_id'), today)) : null,
+    collect: go(first(s, `SELECT COALESCE(SUM(MAX(o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id), 0)), 0) due,
+      SUM(CASE WHEN o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id) > 0.5 THEN 1 ELSE 0 END) n
+      FROM orders o WHERE o.status NOT IN ('Cancelled','Returned','Awaiting payment')` + scope.replace('rep_id', 'o.rep_id'))),
+    costs: revenue ? go(all(s, 'SELECT id, cost FROM products')) : null,
+    profitOrders: revenue ? go(all(s, `SELECT items, discount FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?`, fromUtc, toUtc)) : null,
+    leadSources: hasPerm(u, 'leads') ? go(all(s, `SELECT CASE WHEN source LIKE 'Order %' THEN 'Orders (customers)' WHEN source LIKE 'Shop%' THEN 'Quote form' WHEN source = '' THEN 'Other' ELSE source END AS src,
+      COUNT(*) n, SUM(status = 'Won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY src ORDER BY n DESC`, fromUtc, toUtc)) : null,
+    perf: go(teamPerformance(s, month, own ? phpInt(u.id) : null)),
+    comm: own ? go(teamCommissions(s, month)) : null,
+    spent: revenue ? go(expensesSince(s, startDay, lastDayIncl)) : null,
+    devices: hasPerm(u, 'team') ? go(all(s, `SELECT l.at, l.city, l.isp, l.user_id, u.name, d.label FROM user_logins l JOIN users u ON u.id = l.user_id LEFT JOIN user_devices d ON d.id = l.device_id
+      WHERE l.new_device = 1 AND l.at >= datetime('now', '-7 days') ORDER BY l.id DESC LIMIT 8`)) : null,
+    counts: go(s.db.batch([s.db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'New'"), s.db.prepare("SELECT COUNT(*) AS n FROM products WHERE status = 'Active'")])),
+  };
+  const k = (await P.k)!;
   const byDay = new Map<string, Row>();
-  for (const r of await all(s, `SELECT created_at, total FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)) {
+  for (const r of await P.byDay) {
     const d = cairoDay(parseUtc(String(r.created_at)));
     const x = byDay.get(d) ?? { n: 0, revenue: 0 }; x.n++; x.revenue += num(r.total); byDay.set(d, x);
   }
   const series: Row[] = [];
   for (let d = startDay; d < endDay && series.length < days; d = addDays(d, 1)) series.push({ date: d, orders: byDay.get(d)?.n ?? 0, revenue: byDay.get(d)?.revenue ?? 0 });
   const status: Record<string, number> = {};
-  for (const r of await all(s, 'SELECT status, COUNT(*) n FROM orders WHERE 1' + scope + ' GROUP BY status')) status[r.status] = phpInt(r.n);
+  for (const r of await P.status) status[r.status] = phpInt(r.n);
   const top = new Map<string, Row>();
-  for (const o of await all(s, `SELECT items FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)) {
+  for (const o of await P.items) {
     for (const it of jsonList(o.items) as Row[]) {
       const key = String(it.id);
       if (!top.has(key)) top.set(key, { name: it.name, qty: 0, revenue: 0 });
@@ -176,10 +209,10 @@ H.dashboard = async ({ s, q }) => {
     }
   }
   let topList = [...top.values()].sort((a, b) => b.revenue - a.revenue);
-  let sources = await all(s, `SELECT COALESCE(source, 'Website') AS source, COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope} GROUP BY 1 ORDER BY revenue DESC`, fromUtc, toUtc);
+  let sources = await P.sources;
   let lowStock: Row[] = [];
   if (!own && !ordersOnly) {
-    for (const p of await all(s, "SELECT id, name, stock, variants FROM products WHERE status = 'Active' AND cat != 'services'")) {
+    for (const p of (await P.low)!) {
       const vs = jsonList(p.variants);
       const arr = Array.isArray(vs) ? vs : Object.values(vs);
       if (arr.length) { for (const v of arr as Row[]) if (phpInt(v.stock) <= 5) lowStock.push({ id: p.id, name: p.name + ' — ' + v.label, stock: phpInt(v.stock) }); }
@@ -187,29 +220,21 @@ H.dashboard = async ({ s, q }) => {
     }
     lowStock.sort((a, b) => a.stock - b.stock);
   }
-  const recent: Row[] = [];
-  for (const o of await all(s, "SELECT o.*, u.name AS rep_name FROM orders o LEFT JOIN users u ON u.id = o.rep_id WHERE o.status != 'Awaiting payment'" + scope.replace('rep_id', 'o.rep_id') + ' ORDER BY o.id DESC LIMIT 6')) recent.push(await orderOut(s, o));
-  const month = cairoMonth();
+  const recent: Row[] = await P.recent;
   let followUps: Row[] = [];
-  if (hasPerm(u, 'leads')) {
-    followUps = await all(s, `SELECT l.id, l.name, l.contact, l.cat, l.notes, l.status, l.follow_up, u.name AS assigned_name FROM leads l LEFT JOIN users u ON u.id = l.assigned_to
-      WHERE l.follow_up IS NOT NULL AND l.follow_up <= ? AND l.status NOT IN ('Won','Lost')` + (own ? ' AND (l.assigned_to = ' + phpInt(u.id) + ' OR l.assigned_to IS NULL)' : '') + `
-      ORDER BY l.follow_up, l.id LIMIT 12`, today);
-  }
-  const lastBackup = hasPerm(u, 'backups') ? (await backupList(s))[0] ?? null : null;
+  if (P.follow) followUps = await P.follow;
+  const lastBackup = P.backup ? (await P.backup)[0] ?? null : null;
   let openQuotes: Row | null = null;
-  if (hasPerm(u, 'sell') && !ordersOnly) {
-    const oq = (await first(s, "SELECT COUNT(*) n, COALESCE(SUM(total), 0) v FROM quotes WHERE status IN ('Draft','Sent') AND (valid_until IS NULL OR valid_until >= ?)" + scope.replace('rep_id', 'quotes.rep_id'), today))!;
+  if (P.oq) {
+    const oq = (await P.oq)!;
     openQuotes = { n: phpInt(oq.n), value: round(num(oq.v)) };
   }
-  const collect = (await first(s, `SELECT COALESCE(SUM(MAX(o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id), 0)), 0) due,
-      SUM(CASE WHEN o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id) > 0.5 THEN 1 ELSE 0 END) n
-      FROM orders o WHERE o.status NOT IN ('Cancelled','Returned','Awaiting payment')` + scope.replace('rep_id', 'o.rep_id')))!;
+  const collect = (await P.collect)!;
   let profit: Row | null = null;
   if (revenue) {
-    const costs = new Map<string, number>(); for (const p of await all(s, 'SELECT id, cost FROM products')) costs.set(String(p.id), num(p.cost));
+    const costs = new Map<string, number>(); for (const p of (await P.costs)!) costs.set(String(p.id), num(p.cost));
     let rev = 0, cost = 0, covered = 0;
-    for (const o of await all(s, `SELECT items, discount FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?`, fromUtc, toUtc)) {
+    for (const o of (await P.profitOrders)!) {
       for (const it of jsonList(o.items) as Row[]) {
         const lineTotal = phpFloat(it.total ?? it.qty * it.price);
         const unitCost = it.cost !== undefined && it.cost !== null ? phpFloat(it.cost) : costs.get(String(it.id ?? '')) ?? 0;
@@ -220,14 +245,13 @@ H.dashboard = async ({ s, q }) => {
     if (cost > 0) profit = { revenue: round(rev), cost: round(cost), profit: round(rev - cost), margin: rev > 0 ? round((rev - cost) / rev * 100) : 0, coverage: covered > 0 ? round(rev / covered * 100) : 0 };
   }
   let leadSources: Row[] = [];
-  if (hasPerm(u, 'leads')) {
-    leadSources = (await all(s, `SELECT CASE WHEN source LIKE 'Order %' THEN 'Orders (customers)' WHEN source LIKE 'Shop%' THEN 'Quote form' WHEN source = '' THEN 'Other' ELSE source END AS src,
-      COUNT(*) n, SUM(status = 'Won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY src ORDER BY n DESC`, fromUtc, toUtc)).map((r) => ({ source: r.src, n: phpInt(r.n), won: phpInt(r.won) }));
+  if (P.leadSources) {
+    leadSources = (await P.leadSources).map((r) => ({ source: r.src, n: phpInt(r.n), won: phpInt(r.won) }));
   }
-  const perf = await teamPerformance(s, month, own ? phpInt(u.id) : null);
+  const perf = await P.perf;
   let myCommission: Row | null = null;
   if (own) {
-    for (const m of (await teamCommissions(s, month)).members) {
+    for (const m of (await P.comm)!.members) {
       if (m.id !== phpInt(u.id) || !m.pct) continue;
       myCommission = { pct: m.pct, commission: m.commission, base: m.base, delivered: m.delivered, pending: round(m.openValue * m.pct / 100, 2), open: m.open };
     }
@@ -241,14 +265,10 @@ H.dashboard = async ({ s, q }) => {
     if (openQuotes) delete openQuotes.value;
     perf.members = perf.members.map(({ revenue: _a, revenue_target: _b, ...rest }: Row) => rest);
   }
-  const lastDayIncl = addDays(endDay, -1);
-  const spent = revenue ? await expensesSince(s, startDay, lastDayIncl) : null;
+  const spent = P.spent ? await P.spent : null;
   let newDevices: Row[] = [];
-  if (hasPerm(u, 'team')) {
-    newDevices = await all(s, `SELECT l.at, l.city, l.isp, l.user_id, u.name, d.label FROM user_logins l JOIN users u ON u.id = l.user_id LEFT JOIN user_devices d ON d.id = l.device_id
-      WHERE l.new_device = 1 AND l.at >= datetime('now', '-7 days') ORDER BY l.id DESC LIMIT 8`);
-  }
-  const counts = await s.db.batch([s.db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'New'"), s.db.prepare("SELECT COUNT(*) AS n FROM products WHERE status = 'Active'")]);
+  if (P.devices) newDevices = await P.devices;
+  const counts = await P.counts;
   return {
     days, period, from: startDay, to: lastDayIncl < today ? lastDayIncl : today,
     reportReady: revenue && cairoDayOfMonth() <= 7 ? addMonths(cairoMonth(), -1) : null,
