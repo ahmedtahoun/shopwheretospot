@@ -2,7 +2,8 @@
 # Copies the shop's files into the R2 bucket shop-files (the Worker serves them from there), keeping PHP's paths:
 #   <site>/uploads/{products,orders,qr}/…  →  uploads/…        <data>/wa-media/…  →  wa-media/…
 # Resized copies (uploads/thumbs) are left out: the Worker makes them again when they're first asked for.
-# Files already in the bucket with the same size are skipped, so it can be run again on switch day for what's new.
+# Running it again copies everything again (same paths, so nothing doubles): on switch day, for the latest files.
+# WhatsApp's product-photo copies (wa-media/products) are remade by the Worker if one is missing.
 # Usage: tools/r2/import-files.sh <site-folder> <data-folder> [--local]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -18,4 +19,4 @@ put() {
   npx wrangler r2 object put "shop-files/$key" --file "$f" --content-type "$type" $WHERE >/dev/null 2>&1 && echo "ok $key" || echo "FAILED $key"
 }
 # Six at a time.
-list | { n=0; while IFS=$'\t' read -r key f; do put "$key" "$f" & n=$((n + 1)); if [ $((n % 6)) -eq 0 ]; then wait; fi; done; wait; } | tee /dev/stderr | grep -c '^ok' | xargs -I{} echo "{} files copied"
+list | { n=0; while IFS=$'\t' read -r key f; do put "$key" "$f" </dev/null & n=$((n + 1)); if [ $((n % 6)) -eq 0 ]; then wait; fi; done; wait; } | tee /dev/stderr | grep -c '^ok' | xargs -I{} echo "{} files copied"
