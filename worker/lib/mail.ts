@@ -19,6 +19,8 @@ export async function sendMail(s: Shop, to: string[], subject: string, html: str
       return true;
     }
     if (!env.BREVO_API_KEY) { console.log('[mail] not sent (no BREVO_API_KEY):', subject); return false; }
+    // The test shop runs on a copy of real customers: it never emails them.
+    if (env.STAGING === '1') { console.log('[mail] not sent (test shop):', subject); return false; }
     const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST',
       headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ sender: { name: MAIL_FROM_NAME, email: MAIL_FROM }, replyTo: { email: REPLY_TO }, to: to.map((email) => ({ email })), subject, htmlContent: html, textContent: text }) });
