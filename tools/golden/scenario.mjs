@@ -1,7 +1,7 @@
 // Write tests: the same checkout steps against the PHP shop and the Worker, then everything they saved and sent.
 // Records each answer, every row of the tables checkout touches, and every outside call / email the mock caught.
 // Usage: node scenario.mjs <baseUrl> <sqliteFile> <outFile>      (run through write-test.sh)
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
 
@@ -17,11 +17,19 @@ async function call(step) {
   Object.assign(headers, step.headers ?? {});
   const cookies = Object.entries(jar).map(([k, v]) => k + '=' + v).join('; ');
   if (cookies) headers.Cookie = cookies;
-  const payload = step.body === undefined ? undefined : JSON.stringify(typeof step.body === 'function' ? step.body() : step.body);
+  let payload = step.body === undefined ? undefined : JSON.stringify(typeof step.body === 'function' ? step.body() : step.body);
+  // A file upload (multipart): fields plus files read from the repo.
+  if (step.form) {
+    const f = typeof step.form === 'function' ? step.form() : step.form;
+    payload = new FormData();
+    for (const [k, v] of Object.entries(f.fields ?? {})) payload.append(k, String(v));
+    for (const [k, [path, type, name]] of Object.entries(f.files ?? {})) payload.append(k, new Blob([readFileSync(path)], { type }), name ?? path.split('/').pop());
+    delete headers['Content-Type'];
+  }
   // Meta signs its webhooks with the app secret.
   if (step.sign && payload !== undefined) headers['X-Hub-Signature-256'] = 'sha256=' + createHmac('sha256', step.sign).update(payload).digest('hex');
   if (step.headersFn) Object.assign(headers, step.headersFn());
-  const r = await fetch(base + (step.pathFn ? step.pathFn() : step.path), { method: step.body === undefined ? 'GET' : 'POST', headers, redirect: 'manual', body: payload });
+  const r = await fetch(base + (step.pathFn ? step.pathFn() : step.path), { method: step.body === undefined && !step.form ? 'GET' : 'POST', headers, redirect: 'manual', body: payload });
   for (const c of r.headers.getSetCookie?.() ?? []) {
     const [kv] = c.split(';'); const [k, ...v] = kv.split('=');
     const exp = c.match(/expires=([^;]+)/i);
@@ -30,8 +38,9 @@ async function call(step) {
   }
   const buf = new Uint8Array(await r.arrayBuffer());
   // A spreadsheet: kept next to the results (compare-xlsx.py checks what's inside; the zip bytes differ by design).
-  if (buf[0] === 0x50 && buf[1] === 0x4b) writeFileSync(outFile.replace(/\.json$/, '') + '-' + step.name.replace(/\W+/g, '-') + '.zip', buf);
-  const text = buf[0] === 0x50 && buf[1] === 0x4b ? '<zip file>' : new TextDecoder().decode(buf);
+  const zip = buf[0] === 0x50 && buf[1] === 0x4b, gz = buf[0] === 0x1f && buf[1] === 0x8b;
+  if (zip || gz) writeFileSync(outFile.replace(/\.json$/, '') + '-' + step.name.replace(/\W+/g, '-') + (zip ? '.zip' : '.gz'), buf);
+  const text = zip ? '<zip file>' : gz ? '<gzip file>' : new TextDecoder().decode(buf);
   let body; try { body = JSON.parse(text); } catch { body = text; }
   return { step: step.name, status: r.status, type: (r.headers.get('content-type') ?? '').split(';')[0], location: r.headers.get('location') ?? undefined, body };
 }
@@ -334,6 +343,25 @@ const steps = [
   adm('wa settings test', 'wa_settings&test=1'),
   adm('wa chat delete', 'wa_chat_delete', () => ({ id: chatId('fb:PSID2') })),
   adm('tg unlink', 'tg_unlink', {}),
+  // ---- files (Phase 6): photos, order files, logos, backups ----
+  adm('image upload no product', 'image_upload', undefined, { form: { fields: { product_id: 'nope' }, files: { file: ['images/logo-mark.png', 'image/png'] } } }),
+  adm('image upload', 'image_upload', undefined, { form: { fields: { product_id: 'nfc1' }, files: { file: ['images/logo-mark.png', 'image/png'] } } }),
+  adm('image upload big', 'image_upload', undefined, { form: { fields: { product_id: 'nfc1' }, files: { file: ['images/nfc-display-stand.png', 'image/png'] } } }),
+  adm('image upload not a photo', 'image_upload', undefined, { form: { fields: { product_id: 'nfc1' }, files: { file: ['tools/golden/test-file.pdf', 'application/pdf'] } } }),
+  adm('image delete', 'image_delete', () => ({ id: one("SELECT MAX(id) AS id FROM product_images WHERE product_id = 'nfc1'").id })),
+  adm('order file upload', 'order_file_upload', undefined, { form: () => ({ fields: { order_id: one('SELECT MIN(id) AS id FROM orders').id, kind: 'Design proof' }, files: { file: ['tools/golden/test-file.pdf', 'application/pdf', 'proof.pdf'] } }) }),
+  adm('order file upload logo', 'order_file_upload', undefined, { form: () => ({ fields: { order_id: one('SELECT MIN(id) AS id FROM orders').id, kind: 'Logo' }, files: { file: ['images/logo-mark.png', 'image/png', 'my logo.png'] } }) }),
+  adm('order file delete', 'order_file_delete', () => { const o = one('SELECT id, files FROM orders WHERE id = (SELECT MIN(id) FROM orders)'); return { order_id: o.id, path: JSON.parse(o.files).at(-2).path }; }),
+  adm('brand logo', 'brand_logo', undefined, { form: { fields: { brand_id: 1 }, files: { file: ['images/logo-mark.png', 'image/png'] } } }),
+  { name: 'public upload logo', path: P + 'upload_logo', form: { files: { file: ['images/logo-mark.png', 'image/png', 'logo.png'] } } },
+  { name: 'public upload not allowed', path: P + 'upload_logo', form: { files: { file: ['tools/golden/test-file.pdf', 'text/plain', 'x.txt'] } } },
+  { name: 'seller apply no products', path: P + 'seller_apply', form: { fields: { name: 'Seller Test', phone: '01055556666', brand: 'Test Brand' } } },
+  { name: 'seller apply', path: P + 'seller_apply', form: { fields: { name: 'Seller Test', phone: '01055556666', email: 'seller@example.test', brand: 'Test Brand', city: 'Giza', link: 'testbrand.example', category: 'Home & decor', stock_mode: 'Made to order',
+    product_name_0: 'Candle', product_price_0: '250', product_desc_0: 'Soy wax', product_name_2: 'Tray', product_price_2: '400.5', notes: 'We ship from Giza' }, files: { photo_0: ['images/logo-mark.png', 'image/png'] } } },
+  adm('wa send product photo', 'wa_send_product', () => ({ chat_id: chatId('201001234567'), product_id: 'nfc-qr-stand', lang: 'en' })),
+  adm('backup now', 'backup_now', {}, { after: (r) => { if (r.body?.file) r.body = { ok: r.body.ok, backups: r.body.backups?.length > 0 }; } }),
+  adm('backups', 'backups', undefined, { after: (r) => { if (r.body?.backups) r.body = { count: r.body.backups.length > 0, keep: r.body.keep }; } }),
+  adm('backup download', 'backup_download', undefined, { pathFn: () => AD + 'backup_download&file=' + 'shop-' + new Date().toISOString().slice(0, 10) + (base.endsWith(':8099') ? '.sqlite' : '.sql.gz'), after: (r) => { r.body = '<backup file>'; r.type = '<type>'; } }),
   adm('team save new', 'team_save', { name: 'New Seller', email: 'seller.test@example.test', password: 'longpassword', role: 'sales', ref_code: 'ns-1', active: 1, notify: 0 }),
   adm('team save self demote', 'team_save', { id: 5, name: 'Golden Recorder', email: 'golden@example.test', role: 'sales', active: 1 }),
   adm('team security', 'team_security', { ask_location: 1 }),
@@ -397,7 +425,9 @@ const tables = {
   order_updates: 'SELECT order_id, event, how, detail, chat_id FROM order_updates ORDER BY id', auto_sent: 'SELECT kind, ref, how, chat_id FROM auto_sent ORDER BY id',
   ai_log: 'SELECT chat_id, input_tokens, output_tokens, cache_read, cache_write, cost, handover, error FROM ai_log ORDER BY id', wa_quick: 'SELECT * FROM wa_quick ORDER BY id',
   users_chat: 'SELECT id, wa_agent, wa_away, tg_chat_id, tg_name FROM users ORDER BY id',
-  kv_wa: "SELECT key, value FROM kv WHERE key LIKE 'wa.%' AND key NOT LIKE 'wa.tg_code.%' ORDER BY key",
+  kv_wa: "SELECT key, value FROM kv WHERE key LIKE 'wa.%' AND key NOT LIKE 'wa.tg_code.%' AND key NOT LIKE 'wa.pm.%' ORDER BY key",
+  // WhatsApp's ids of product photos, kept under each photo's version tag (which differs by design): how many.
+  kv_wa_photos: "SELECT count(*) AS n FROM kv WHERE key LIKE 'wa.pm.%'",
 };
 const saved = Object.fromEntries(Object.entries(tables).map(([k, sql]) => [k, q(sql)]));
 const sent = (await mockLog()).sort((a, b) => JSON.stringify([a.kind, a.to ?? a.path, a.subject ?? '']).localeCompare(JSON.stringify([b.kind, b.to ?? b.path, b.subject ?? ''])));

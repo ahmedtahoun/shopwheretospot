@@ -94,7 +94,7 @@ export async function waFile(request: Request, env: Env, url: URL, ctx: Executio
   const s = makeShop(request, env, ctx);
   const rel = url.searchParams.get('f') ?? '';
   const ok = await smFileOk(s, rel, Math.trunc(Number(url.searchParams.get('e') ?? 0)) || 0, url.searchParams.get('s') ?? '') && /^[\w-]+(\/[\w.-]+)+$/.test(rel);
-  const obj = ok && env.MEDIA ? await env.MEDIA.get(MEDIA_PREFIX + rel) : null;
+  const obj = ok && env.FILES ? await env.FILES.get(MEDIA_PREFIX + rel) : null;
   if (!obj) return text('Not found', 404);
   return new Response(obj.body, { headers: { 'Content-Type': obj.httpMetadata?.contentType || 'application/octet-stream', 'Content-Length': String(obj.size),
     'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex', 'X-Content-Type-Options': 'nosniff' } });

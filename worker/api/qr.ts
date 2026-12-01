@@ -1,5 +1,6 @@
 // The review-link tool: its business pages (/r/<slug>, port of api/qr-page.php) and the account read
 // (api/qr.php?action=me). Helpers are ports of api/qrtool.php; the writes come with the checkout phase.
+import { sniffMime, imageInfo, resize, bucket } from '../lib/files';
 import { esc, mbSubstr, rawurlencode, phpJsonU, phpInt, phpFloat, phpTrim } from '../lib/php';
 import { type Row } from '../lib/catalog';
 import { jsonOut } from './public';
@@ -197,7 +198,11 @@ export async function handleQr(request: Request, env: Env, url: URL, ec: Executi
       return ok({ business: biz, ...(await qrMe(s, c)) });
     }
     if (action === 'update') { const biz = await qrUpdate(s, c, b); return ok({ business: biz, ...(await qrMe(s, c)) }); }
-    if (action === 'logo') return ok({ error: 'Uploads are not available on the test shop yet', path: '/api/qr.php', action }, 501);
+    if (action === 'logo') {
+      if (await tooManyAttempts(s, 'qrlogo', 20, 3600)) return ok({ error: 'Too many uploads. Please wait a while.' }, 429);
+      await recordAttempt(s, 'qrlogo');
+      return ok({ business: await qrLogo(s, c, Math.trunc(Number(b.id ?? 0)) || 0, s.files?.file ?? null), ...(await qrMe(s, c)) });
+    }
     if (action === 'buy') {
       if (await tooManyAttempts(s, 'qrbuy', 15, 3600)) return ok({ error: 'Too many attempts. Please wait a while.' }, 429);
       await recordAttempt(s, 'qrbuy');
@@ -209,6 +214,24 @@ export async function handleQr(request: Request, env: Env, url: URL, ec: Executi
     await opsError(s, 'Server', 'QR tool error (' + action + ')', e);
     return ok({ error: 'Something went wrong. Please try again.' }, 500);
   }
+}
+
+// The business's logo for its page: at most 400 px, as a PNG (transparent parts kept), in R2 at uploads/qr/ (qr_logo()).
+async function qrLogo(s: Shop, c: Row, businessId: number, f: File | null): Promise<Row> {
+  const biz = await qrBusinessRow(s, Math.trunc(Number(c.id)), businessId);
+  if (!f || f.size > 5 * 1024 * 1024) throw new ShopError('Upload failed. The logo must be a photo under 5 MB.');
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const mime = sniffMime(bytes);
+  const info = ['image/jpeg', 'image/png', 'image/webp'].includes(mime) ? await imageInfo(s.env, bytes) : null;
+  if (!info) throw new ShopError('Please upload a JPG, PNG or WebP image.');
+  const rel = 'uploads/qr/' + randomHex(12) + '.png';
+  try {
+    const png = await resize(s.env, bytes, { width: 400, height: 400, format: 'image/png' });
+    await bucket(s.env).put(rel, png, { httpMetadata: { contentType: 'image/png' } });
+  } catch { throw new ShopError('Could not save the logo.'); }
+  const old = String(biz.page?.logo ?? '');
+  if (old && old.startsWith('uploads/qr/')) await bucket(s.env).delete(old).catch(() => {});
+  return qrUpdate(s, c, { id: businessId, page: { ...biz.page, logo: rel } });
 }
 
 // ---------------------------------------------------------------------------------------------------------

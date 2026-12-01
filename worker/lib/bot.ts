@@ -12,8 +12,8 @@ import { ShopError, afterReply, opsError, touchLead, strIn, nowUnix, today, type
 import { parseUtc, utcStamp } from './time';
 import { fail } from './team';
 import { productUrl, priceText, seoBase } from './seo';
-import { waSetting, waSetSetting, waProductBrief, waProductPhoto, waSendText, waSendProduct, waRecordOut, waSendLater, waGraph, waCfg, chatByWaId, shopProducts } from './wa';
-import { smChannel, smChatPage, smShopChat, smPages, smChunks, smSend, smAction } from './social';
+import { waSetting, waSetSetting, waProductBrief, waProductPhoto, waSendText, waSendProduct, waRecordOut, waSendLater, waGraph, waCfg, waMediaId, chatByWaId, shopProducts } from './wa';
+import { smChannel, smChatPage, smShopChat, smPages, smChunks, smSend, smSendFile, smAction } from './social';
 import { ouLookup, ouProblem, ouRefs, ouStatusText } from './order-updates';
 import { aiReady, aiKey, aiAsk, aiRedact, aiReplyLater, aiStatus } from './ai';
 import { auCfg, auHoursText } from './automations';
@@ -791,14 +791,25 @@ async function botCardButtons(s: Shop, p: Row, lang: Lang, cfg: Row): Promise<Ro
   return b;
 }
 
-// A product card: its photo on top (WhatsApp) or first (Instagram / Messenger), the text and the buttons.
-// Until product photos can be made on the Worker (Phase 6), the card is its text with the buttons.
+// A product card: WhatsApp — its photo on top, the text, and the buttons, in one message. Instagram / Messenger (or
+// WhatsApp without buttons) — the photo, then the text with the quick replies. text '' = the card's own text.
 async function botSendCard(s: Shop, chat: Row, p: Row, lang: Lang, cfg: Row, text: string, skip: string): Promise<void> {
   text = text !== '' ? text : await botCardText(s, p, lang === 'ar');
   const buttons = await botCardButtons(s, p, lang, cfg);
   const photo = p.images?.length ? await waProductPhoto(s, String(p.images[0])) : null;
   if (!photo) { await botSend(s, chat, text, true, lang, cfg, BOT_VIA, skip, false, null, buttons); return; }
-  await botSend(s, chat, text, true, lang, cfg, BOT_VIA, skip, false, null, buttons);
+  if (smChannel(chat) !== 'wa' || !cfg.wa_buttons) {
+    const plain = smChannel(chat) === 'wa' ? text : text.split('*').join('');
+    const id = await waRecordOut(s, chat, '', 'image', '', { path: photo.path, mime: 'image/jpeg', name: p.id + '.jpg', size: photo.size }, null, 'sending');
+    await botMark(s, id);
+    waSendLater(s, id, Number(chat.id), async () => {
+      if (smChannel(chat) !== 'wa') return smSendFile(s, chat, photo.path, 'image', '');
+      return waGraph(s, 'POST', '/' + waCfg(s).phone + '/messages', { messaging_product: 'whatsapp', recipient_type: 'individual', to: chat.wa_id, type: 'image', image: { id: await waMediaId(s, photo, false) } });
+    });
+    await botSend(s, chat, plain, true, lang, cfg, BOT_VIA, skip, false, null, buttons);
+    return;
+  }
+  await botSend(s, chat, text, true, lang, cfg, BOT_VIA, skip, false, photo, buttons);
 }
 
 // Several products on WhatsApp: one short line and a "📋 اختار" button that opens a list, a row per product.
@@ -914,6 +925,12 @@ export async function botSend(s: Shop, chat: Row, text: string, withMenu: boolea
     } else body = { messaging_product: 'whatsapp', recipient_type: 'individual', to: chat.wa_id, type: 'interactive',
       interactive: { type: 'list', body: { text }, action: { button: label, sections: [{ title: mbSubstr(label, 0, 24), rows: rows.map((r) => ({ id: r.id, title: mbSubstr(r.title, 0, 24) })) }] } } };
     send = () => waGraph(s, 'POST', '/' + waCfg(s).phone + '/messages', body);
+    if (photo && body.interactive.type === 'button') {
+      const withPhoto = async (fresh: boolean) => waGraph(s, 'POST', '/' + waCfg(s).phone + '/messages',
+        { ...body, interactive: { ...body.interactive, header: { type: 'image', image: { id: await waMediaId(s, photo as { path: string; key: string }, fresh) } } } });
+      // Meta no longer has the photo: upload again once.
+      send = async () => { try { return await withPhoto(false); } catch (e) { if (e instanceof ShopError) return withPhoto(true); throw e; } };
+    }
   } else {
     const quick = rows;
     send = async () => {
@@ -924,7 +941,8 @@ export async function botSend(s: Shop, chat: Row, text: string, withMenu: boolea
     };
   }
   const shown = text + '\n\n☰ ' + rows.map((r) => r.title).join(' · ');
-  const id = await waRecordOut(s, chat, '', photo ? 'image' : 'interactive', shown, {}, null, 'sending');
+  const media = photo ? { path: String(photo.path), mime: 'image/jpeg', name: 'product.jpg', size: Number(photo.size ?? 0) } : {};
+  const id = await waRecordOut(s, chat, '', photo ? 'image' : 'interactive', shown, media, null, 'sending');
   await botMark(s, id, via);
   waSendLater(s, id, Number(chat.id), send);
 }

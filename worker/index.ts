@@ -16,6 +16,8 @@ import { bostaWebhook, bostaSyncDue } from './lib/bosta';
 import { reviewsDue } from './api/review';
 import type { Ctx } from './lib/seo';
 import { withCounting } from './lib/count';
+import { serveUpload, imgResize } from './lib/files';
+import { backupDue } from './lib/backup';
 import { whatsappWebhook, telegramWebhook, telegramCron, waFile } from './api/messaging';
 import { tgReminders, tgDailyDue, tgMonthlyDue } from './lib/telegram';
 import { auDue } from './lib/automations';
@@ -77,8 +79,11 @@ export interface Env {
   ANTHROPIC_BASE_URL?: string;
   // Tests: no "typing…" pause before the bot's answers
   BOT_NO_PAUSE?: string;
-  // Chat files (R2, Phase 6)
-  MEDIA?: R2Bucket;
+  // Files in R2 (uploads/…, wa-media/…) and photo resizing (Cloudflare Images)
+  FILES?: R2Bucket;
+  IMAGES?: ImagesBinding;
+  // The weekly locked backup to the owners on Telegram (secret BACKUP_PASSWORD, at least 10 characters)
+  BACKUP_PASSWORD?: string;
   // The Worker itself, so the cron can run each timed check in its own invocation (own database-call budget)
   SELF?: Fetcher;
 }
@@ -106,6 +111,7 @@ const API: Record<string, Handler> = {
   '/api/paymob-return.php': paymobReturn,
   '/api/pay.php': payLink,
   '/api/track.php': (_r, env) => trackScript(env),
+  '/api/img.php': (r, env, url) => imgResize(r, env, url),
   '/api/seo.php': (_r, env, url) => seoFile(url.searchParams.get('f') ?? 'sitemap', seoCtx(env)),
 };
 
@@ -169,8 +175,10 @@ const TASKS: Record<string, Task> = {
   daily: (s) => tgDailyDue(s),
   monthly: (s) => tgMonthlyDue(s),
   weekly: (s) => inWeeklyDue(s),
+  // Today's database copy in R2 (30 kept), and every 7 days the locked copy to the owners on Telegram.
+  backup: (s) => backupDue(s),
 };
-const AREA: Record<string, string> = { shop: 'Shop', reminders: 'Telegram', auto: 'Chat bot', daily: 'Telegram', monthly: 'Telegram', weekly: 'Telegram' };
+const AREA: Record<string, string> = { shop: 'Shop', reminders: 'Telegram', auto: 'Chat bot', daily: 'Telegram', monthly: 'Telegram', weekly: 'Telegram', backup: 'Backups' };
 
 async function runTask(name: string, env: Env, ctx: ExecutionContext): Promise<void> {
   const s = makeShop(new Request(env.SITE_URL + '/__cron/' + name), env, ctx);
@@ -225,7 +233,8 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
   }
   // Server-only folders were blocked by Apache ("Require all denied").
   if (/^\/(data|markets|api\/lib)(\/|$)/.test(url.pathname)) return new Response('Forbidden', { status: 403 });
-  if (url.pathname.startsWith('/uploads/')) return notPorted('/uploads/*');
+  // Uploaded files (product photos, order files, QR logos, resized photos): from R2.
+  if (url.pathname.startsWith('/uploads/')) return serveUpload(request, env, url.pathname);
 
   // Files PHP regenerated from the database: now built on each request.
   if (url.pathname === '/sitemap.xml') return seoFile('sitemap', seoCtx(env));

@@ -151,8 +151,8 @@ Some answers depend on today's date ("last 30 days"), so compare against a recor
 - **Review requests** after "Delivered" (email) and the 3-day reminder (cron and the orders list).
 - **Kept exactly as PHP did, on purpose** (feature freeze): status changes from the dashboard are logged as "Website";
   a new supplier's returned id is the activity line's id; Team → Working hours without `?days` shows 0 days.
-- **Different on purpose:** no backup files (D1 Time Travel keeps 30 days: `wrangler d1 time-travel`); copies outside
-  Cloudflare come with R2. Photo and file uploads wait for R2. The WhatsApp inbox, Telegram, bot and insights are Phase 5.
+- **Different on purpose:** backups came with R2 in Phase 6 (see there). D1's own history (Time Travel) is 7 days on the
+  free plan, not 30. Photo and file uploads wait for R2. The WhatsApp inbox, Telegram, bot and insights are Phase 5.
 - Tests: `tools/golden/read-test-local.sh <data-dir>` (reads, local Worker: 139 match; the rest are the backup field and
   Phase 5 reads) and `write-test.sh` (now 173 steps incl. the dashboard and a mocked Bosta: **0 differences**).
 
@@ -191,3 +191,27 @@ Some answers depend on today's date ("last 30 days"), so compare against a recor
   rows and 102 outside calls; `compare-xlsx.py` checks the chats sheet (same cells). PHP runs without GD in the test
   (see above), and `api/telegram.php` reads an `api_url` there (tests only). Reads: 152 match; the rest are the backup
   list (R2), the sheet's zip bytes, and the recorder's device count.
+
+## Phase 6 notes (files, photos, backups)
+
+- **R2 bucket `shop-files`** (binding `FILES`, location Eastern Europe), with PHP's paths: `uploads/products`,
+  `uploads/orders`, `uploads/qr`, `uploads/thumbs` (resized copies, made on first request) and `wa-media` (chat files,
+  only through the dashboard or a signed link). `/uploads/…` is served from R2 like Apache served the folder.
+- **Resizing (PHP: GD) = Cloudflare Images** (binding `IMAGES`): free up to 5,000 new resizes a month (over that, new
+  ones fail; nothing is charged). Each result is kept in R2, so a photo is resized once per size: the 4 widths of
+  `/img/<w>/…` (WebP, or PNG/JPEG for old browsers), uploads shrunk to 1600 px, WhatsApp product photos (JPEG 1200 px,
+  white behind transparent parts), QR logos (PNG 400 px). `lib/files.ts`.
+- **Uploads ported:** product photos, order files (Logo / Design proof…), brand logos, the checkout logo, "Sell with us"
+  (with its Telegram note), the QR tool's logo; chat files (customers' photos, voice notes, avatars, files the team sends)
+  and WhatsApp product photo cards in the bot and the inbox.
+- **Backups** (`lib/backup.ts`): every day the cron saves the whole database as SQL in R2 (`backups/shop-YYYY-MM-DD.sql.gz`,
+  30 kept). Restore: `npx wrangler d1 execute shop --remote --file shop.sql` (tested: 5,019 statements, every table).
+  Weekly, the copy with product photos and order files goes to the owners on Telegram, encrypted with `BACKUP_PASSWORD`
+  (OpenSSL format: `openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -in FILE.enc -out backup.tar.gz`). The
+  dashboard's "How to restore" now says this instead of cPanel's File Manager.
+- **Copying the files:** `tools/r2/import-files.sh <site-folder> <data-folder>` (skips the resized copies). Done for the
+  test address from the 25 Nov backup; on switch day run it again with the latest files.
+- **Kept as PHP did:** a new product photo's returned id is the activity line's id (`lastInsertId()` after the log).
+- Tests: write test 269 steps (uploads, the 1994 px photo shrunk, order files, logos, "Sell with us", the photo card,
+  backups) with PHP using GD again: 0 differences apart from 2 timing ones (minutes between messages in a slower run).
+  Photo bytes and sizes differ by design (two image libraries) and are left out of the comparison. Reads: 154 match.

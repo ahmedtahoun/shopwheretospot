@@ -93,7 +93,7 @@ const quick = (s: Shop) => all(s, 'SELECT id, title, body FROM wa_quick ORDER BY
 
 // A file from R2 for the team, with byte ranges (Safari plays audio and video only in parts).
 async function serveMedia(s: Shop, path: string, mime: string, disposition: string | null, cache: string): Promise<Response> {
-  const bucket = s.env.MEDIA;
+  const bucket = s.env.FILES;
   if (!bucket) fail('This file is no longer available.', 404);
   const range = /^bytes=(\d*)-(\d*)$/.exec(s.request.headers.get('Range') ?? '');
   const head = await bucket!.head(MEDIA_PREFIX + path);
@@ -320,7 +320,7 @@ export function registerChat(H: Record<string, Handler>): void {
     if (c.lead_id) st.push(s.db.prepare('DELETE FROM leads WHERE id = ?').bind(int(c.lead_id)));
     await s.db.batch(st);
     const keys = files.filter((f) => f !== '' && !f.includes('..')).map((f) => MEDIA_PREFIX + f);
-    if (keys.length && s.env.MEDIA) await s.env.MEDIA.delete(keys).catch(() => {});
+    if (keys.length && s.env.FILES) await s.env.FILES.delete(keys).catch(() => {});
     await logActivity(s, u, 'Deleted a chat and its data (customer’s request)', smNames[smChannel(c)] + ' #' + int(c.id));
     return { ok: true };
   };
@@ -595,7 +595,7 @@ export function registerChat(H: Record<string, Handler>): void {
     const c = await chatForUser(s, u, int(q.get('id')));
     const path = String(c.avatar ?? '');
     if (path === '' || path.includes('..')) fail('No photo.', 404);
-    const head = s.env.MEDIA ? await s.env.MEDIA.head(MEDIA_PREFIX + path) : null;
+    const head = s.env.FILES ? await s.env.FILES.head(MEDIA_PREFIX + path) : null;
     if (!head) fail('No photo.', 404);
     return serveMedia(s, path, head!.httpMetadata?.contentType || 'image/jpeg', null, 'private, max-age=2592000');
   };

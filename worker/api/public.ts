@@ -1,18 +1,19 @@
 // Port of api/public.php: the storefront's endpoints (no team login). Reads: catalog, delivery areas, reviews, account.
 // Writes: promo check, checkout drafts, orders (cash and Paymob), paying an unpaid order, leads, customer accounts,
 // reviews, order tracking. Logo uploads and "sell with us" files wait for the photo storage (R2) port.
-import { phpJson, round, mbSubstr, phpInt, phpFloat, phpStr } from '../lib/php';
+import { phpJson, round, mbSubstr, phpInt, phpFloat, phpStr, validEmail, phpJsonU } from '../lib/php';
 import { loadProducts, loadBrands, money, type Row } from '../lib/catalog';
 import { seoLookups, seoItem, type Ctx } from '../lib/seo';
 import { bostaAreas, bostaZones, areaSearch, areaSuggest } from '../lib/areas';
 import { type Shop, ShopError, makeShop, readBody, strIn, tooManyAttempts, recordAttempt, logActivity, opsError, orderNumber, orderPaid, phoneKey, emailKey,
-  findLead, touchLead, insertLead, leadFromOrder, promoCheck, promoLabel, createOrder, today } from '../lib/shop';
+  findLead, touchLead, insertLead, leadFromOrder, promoCheck, promoLabel, createOrder, today, afterReply } from '../lib/shop';
 import { currentCustomer, customerOut, customerOrders, customerSendCode, customerVerify, customerSave, customerLogout, customerRememberOrder, reviewSave, UNPAID_EXPIRED_NOTE } from '../lib/customers';
 import { draftSave, draftOrdered, abandonedDue, draftCart } from '../lib/drafts';
 import { metaRememberOrder, metaPurchase } from '../lib/meta';
 import { paymobVisible, paymobIsTest, paymobCheckoutUrl, PaymobError } from '../lib/paymob';
 import { confirmOnlineOrder, expireUnpaidOrders } from '../lib/orders';
 import { notifyNewLead } from '../lib/mail';
+import { storeImage, storeOrderFile, MAX_UPLOAD_BYTES } from '../lib/files';
 import { reviewSaveToken } from './review';
 
 export function jsonOut(data: unknown, code = 200, cacheSeconds = 0, s?: Shop): Response {
@@ -101,8 +102,23 @@ async function actions(s: Shop, url: URL, ctx: Ctx, action: string): Promise<voi
   if (method !== 'POST') fail(s, 'Not found', 404);
   const b = await readBody(s);
 
-  if (action === 'upload_logo' || action === 'seller_apply') {
-    out(s, { error: 'Uploads are not available on the test shop yet', path: '/api/public.php', action }, 501);
+  // A customer's logo for a custom order (checkout): kept with the order files, its name goes with the order.
+  if (action === 'upload_logo') {
+    if (await tooManyAttempts(s, 'logo', 15, 3600)) fail(s, 'Too many uploads. Please send your logo on WhatsApp instead.', 429);
+    const f = s.files?.file;
+    if (!f) fail(s, 'Upload failed. Files must be under ' + (MAX_UPLOAD_BYTES >> 20) + ' MB.');
+    await recordAttempt(s, 'logo');
+    let path = '';
+    try { path = await storeOrderFile(s, f!, 'logo'); } catch (e) { if (e instanceof ShopError) fail(s, e.message, e.code === 500 ? 500 : 400); throw e; }
+    out(s, { token: path.split('/').pop(), name: strIn(f!.name, 120) });
+  }
+  // "Sell with us" (sell.html): a brand or maker sends their products and photos for the team to review.
+  if (action === 'seller_apply') {
+    if (await tooManyAttempts(s, 'seller', 5, 3600)) fail(s, 'Too many requests. Please message us on WhatsApp instead.', 429);
+    if (phpStr(b.website ?? '').trim() !== '') out(s, { ok: true }); // hidden field: only bots fill it in
+    await sellerApply(s, b);
+    await recordAttempt(s, 'seller');
+    out(s, { ok: true });
   }
   if (action === 'promo') {
     if (await tooManyAttempts(s, 'promo', 30, 3600)) fail(s, 'Too many tries. Please wait a while.', 429);
@@ -250,4 +266,62 @@ export async function handlePublic(request: Request, env: import('../index').Env
     await opsError(s, 'Server', 'Shop error (' + action + ')', e);
     return jsonOut({ error: 'Something went wrong. Please try again or contact us.' }, 500, 0, s);
   }
+}
+
+// ---------- "Sell with us" (api/sellers.php seller_apply()) ----------
+const SELLER_CATEGORIES = ['Coffee & drinks', 'Skincare & beauty', 'Food & sweets', 'Handmade & gifts', 'Fashion & accessories', 'Home & decor', 'Pets', 'Business products', 'Other'];
+
+async function sellerApply(s: Shop, d: Row): Promise<number> {
+  const name = strIn(d.name ?? '', 120);
+  const phone = strIn(d.phone ?? '', 40);
+  const brand = strIn(d.brand ?? '', 120);
+  if (name === '' || brand === '') fail(s, 'Please enter your name and your brand or shop name.');
+  if (!phoneKey(phone)) fail(s, 'Please enter a WhatsApp number we can reach you on.');
+  const email = strIn(d.email ?? '', 160);
+  if (email !== '' && !validEmail(email)) fail(s, 'Please check the email address.');
+  let link = strIn(d.link ?? '', 300);
+  if (link !== '' && !/^https?:\/\//i.test(link)) link = 'https://' + link;
+  const category = SELLER_CATEGORIES.includes(String(d.category ?? '')) ? String(d.category) : 'Other';
+  const stock = ['Ready stock', 'Made to order'].includes(String(d.stock_mode ?? '')) ? String(d.stock_mode) : '';
+  // Products first (photos are only saved once everything else is valid).
+  const rows = new Map<number, Row>();
+  for (let i = 0; i < 5; i++) {
+    const pn = strIn(d['product_name_' + i] ?? '', 120);
+    if (pn === '') continue;
+    const price = round(Math.max(0, Math.min(1000000, phpFloat(d['product_price_' + i] ?? 0))), 2);
+    rows.set(i, { name: pn, price, desc: strIn(d['product_desc_' + i] ?? '', 400), photo: '' });
+  }
+  if (!rows.size) fail(s, 'Please add at least one product with its name.');
+  for (const [i, r] of rows) {
+    const f = s.files?.['photo_' + i];
+    if (f && f.size > 0) {
+      try { r.photo = await storeImage(s, f, 'seller'); } catch (e) { if (e instanceof ShopError) fail(s, e.message, e.code === 500 ? 500 : 400); throw e; }
+    }
+  }
+  const list = [...rows.values()];
+  const notes = strIn(d.notes ?? '', 1000);
+  const ins = await s.db.prepare('INSERT INTO seller_requests (name, phone, email, brand, city, link, category, stock_mode, products, notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id')
+    .bind(name, phone, email, brand, strIn(d.city ?? '', 80), link, category, stock, phpJsonU(list), notes).first<Row>();
+  const id = phpInt(ins!.id);
+  // Also a lead, so the team follows up like any other enquiry.
+  const summary = 'Wants to sell with us: ' + brand + ' (' + category + ')\n' + list.map((r) => '· ' + r.name + (r.price ? ' — EGP ' + r.price : '')).join('\n') + (notes !== '' ? '\n' + notes : '');
+  const existing = await findLead(s, phoneKey(phone), emailKey(email));
+  let leadId: number;
+  if (existing) {
+    await touchLead(s, existing, today() + ' · ' + summary, 'New', null, phone);
+    leadId = phpInt(existing.id);
+  } else {
+    leadId = await insertLead(s, { name, contact: phone, cat: 'Sell with us', source: 'Sell with us', status: 'New', notes: summary });
+  }
+  await s.db.prepare('UPDATE seller_requests SET lead_id = ? WHERE id = ?').bind(leadId, id).run();
+  await logActivity(s, null, 'New seller request', brand + ' · ' + name);
+  await notifyNewLead(s, { name: name + ' (' + brand + ')', contact: phone, cat: 'Sell with us · ' + category, source: 'Sell with us form', notes: summary });
+  // Owners and managers who connected Telegram hear about it straight away (after the answer is sent).
+  afterReply(s, async () => {
+    const tg = await import('../lib/telegram');
+    if (!tg.tgReady(s)) return;
+    const msg = '🛍️ <b>New seller request</b>\n' + tg.tgH(brand) + ' · ' + tg.tgH(name) + '\n' + tg.tgH(category) + ' · ' + list.length + (list.length === 1 ? ' product' : ' products');
+    for (const m of await tg.tgManagers(s)) await tg.tgSendUser(s, m, msg, ['Open requests', s.site + '/admin/#brands']);
+  });
+  return id;
 }

@@ -14,6 +14,7 @@ import { botPlanSafe, botRunSafe, botTakes, botCardText } from './bot';
 import { tgAlertMessage, tgReady, tgSendUser, tgManagers, tgH, tgOpenButton } from './telegram';
 import { auAfterHoursSafe } from './automations';
 import { payLinkKey, paymobMethods } from './paymob';
+import { productPhoto } from './files';
 
 export const WA_KINDS = ['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contacts', 'reaction', 'interactive', 'button', 'template', 'note', 'unsupported'];
 // What WhatsApp accepts when we send a file: kind => [mime types, max bytes].
@@ -215,8 +216,8 @@ export function waMessageText(m: Row): [string, string] {
 
 export const MEDIA_PREFIX = 'wa-media/';
 export function mediaBucket(s: Shop): R2Bucket {
-  if (!s.env.MEDIA) throw new ShopError('Files can’t be kept yet: file storage (R2) isn’t switched on.');
-  return s.env.MEDIA;
+  if (!s.env.FILES) throw new ShopError('Files can’t be kept yet: file storage (R2) isn’t switched on.');
+  return s.env.FILES;
 }
 const yearMonth = (): string => new Date().toISOString().slice(0, 7); // date('Y-m'), server time (UTC)
 
@@ -464,7 +465,7 @@ export async function waSendFile(s: Shop, chat: Row, bytes: Uint8Array, mimeIn: 
     form.append('type', mime);
     form.append('file', new File([bytes], name, { type: mime }));
     const up = await waGraph(s, 'POST', '/' + waCfg(s).phone + '/media', form);
-    const obj: Row = { id: String(up.id) };
+    const obj: Row = { id: String(up.id ?? '') };
     if (caption !== '' && kind !== 'audio') obj.caption = mbSubstr(caption, 0, 1024);
     if (kind === 'document') obj.filename = mbSubstr(name, 0, 240);
     return waGraph(s, 'POST', waMessages(s), { messaging_product: 'whatsapp', recipient_type: 'individual', to: chat.wa_id, type: kind, [kind]: obj, ...waContext(replyTo) });
@@ -485,16 +486,46 @@ export async function waSendFile(s: Shop, chat: Row, bytes: Uint8Array, mimeIn: 
 }
 
 // A product from the shop: its photo, with name, short line, price and the link to order as the caption.
-// Until photos can be converted on the Worker (Phase 6), the card goes as text, like PHP did for a product without a photo.
 export async function waSendProduct(s: Shop, chat: Row, productId: string, ar: boolean, userId: number | null): Promise<number> {
   waWindowCheck(chat);
   const p = (await shopProducts(s)).find((x) => x.id === productId);
   if (!p) throw new ShopError('That product isn’t in the shop (it may be a draft or archived).');
+  // Short, like the chat bot's cards: the photo says the rest, the link has the details.
   const caption = await botCardText(s, p, ar);
   const photo = p.images?.length ? await waProductPhoto(s, String(p.images[0])) : null;
   if (!photo) return waSendText(s, chat, caption, userId, true, true);
-  // (photo cards come with Phase 6)
-  return waSendText(s, chat, caption, userId, true, true);
+  const media = { path: photo.path, mime: 'image/jpeg', name: p.id + '.jpg', size: photo.size };
+  if (smChannel(chat) !== 'wa') {
+    // Instagram / Messenger: the photo, then the text (no *bold* there, so plain).
+    const plain = caption.split('*').join('');
+    const id = await waRecordOut(s, chat, '', 'image', plain, media, userId, 'sending');
+    waSendLater(s, id, Number(chat.id), () => smSendFile(s, chat, photo.path, 'image', plain));
+    return id;
+  }
+  // The photo's id at Meta is kept for 20 days (Meta keeps uploads 30), so sending the same product again is a single
+  // quick call. If Meta no longer has it, upload again once.
+  const send = async (fresh: boolean) => waGraph(s, 'POST', waMessages(s), { messaging_product: 'whatsapp', recipient_type: 'individual',
+    to: chat.wa_id, type: 'image', image: { id: await waMediaId(s, photo, fresh), caption: mbSubstr(caption, 0, 1024) } });
+  const id = await waRecordOut(s, chat, '', 'image', caption, media, userId, 'sending');
+  waSendLater(s, id, Number(chat.id), async () => { try { return await send(false); } catch (e) { if (e instanceof ShopError) return send(true); throw e; } });
+  return id;
+}
+
+// A product photo's id at Meta, uploaded once and kept 20 days (bot_media_id() / the upload in wa_send_product()).
+export async function waMediaId(s: Shop, photo: { path: string; key: string }, fresh: boolean): Promise<string> {
+  let mid = fresh ? null : await waSetting<Row>(s, 'pm.' + photo.key);
+  if (!mid || typeof mid !== 'object' || Math.trunc(Number(mid.at ?? 0)) < nowUnix() - 20 * 86400) {
+    const obj = await mediaBucket(s).get(MEDIA_PREFIX + photo.path);
+    if (!obj) throw new ShopError('The product photo is missing.');
+    const form = new FormData();
+    form.append('messaging_product', 'whatsapp');
+    form.append('type', 'image/jpeg');
+    form.append('file', new File([await obj.arrayBuffer()], 'product.jpg', { type: 'image/jpeg' }));
+    const up = await waGraph(s, 'POST', '/' + waCfg(s).phone + '/media', form);
+    mid = { id: String(up.id ?? ''), at: nowUnix() };
+    await waSetSetting(s, 'pm.' + photo.key, mid);
+  }
+  return String(mid.id);
 }
 
 // What a product message needs (name, short line, price, in stock) without the full SEO texts.
@@ -512,9 +543,9 @@ export function waProductBrief(p: Row, ar: boolean): Row {
     inStock: p.cat === 'services' || (sizes.length ? sizes.reduce((a, z) => a + z.stock, 0) > 0 : Number(p.stock) > 0) };
 }
 
-// A product photo as a JPEG for WhatsApp. PHP made it with GD; the Worker can't yet (Phase 6, with R2): null = send as text.
-export async function waProductPhoto(_s: Shop, _path: string): Promise<{ path: string; key: string } | null> {
-  return null;
+// A product photo as a JPEG for WhatsApp (lib/files.ts productPhoto(); null = send the card as text).
+export async function waProductPhoto(s: Shop, path: string): Promise<{ path: string; key: string; size: number } | null> {
+  return productPhoto(s, path);
 }
 
 // Blue ticks for the customer once the team opens the chat.
@@ -576,7 +607,7 @@ export async function waCleanup(s: Shop): Promise<void> {
   if (days <= 0) return;
   const { results } = await s.db.prepare("SELECT id, media_path FROM wa_messages WHERE kind = 'video' AND media_path != '' AND created_at < datetime('now', ?) LIMIT 500").bind('-' + days + ' days').all<Row>();
   if (!results.length) return;
-  if (s.env.MEDIA) await s.env.MEDIA.delete(results.map((m) => MEDIA_PREFIX + String(m.media_path))).catch(() => {});
+  if (s.env.FILES) await s.env.FILES.delete(results.map((m) => MEDIA_PREFIX + String(m.media_path))).catch(() => {});
   const note = '\n(video removed after ' + days + ' days to save space)';
   await s.db.batch(results.map((m) => s.db.prepare("UPDATE wa_messages SET media_path = '', media_size = 0, body = TRIM(body || ?) WHERE id = ?").bind(note, m.id)));
 }

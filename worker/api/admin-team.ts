@@ -14,6 +14,7 @@ import { sendMail, emailShell } from '../lib/mail';
 import { MARKET } from '../lib/catalog';
 import { cairoDay, addDays } from '../lib/time';
 import type { A } from './admin';
+import { backupList, makeBackup, backupDownload, offsiteStatus, offsiteSend, BACKUP_KEEP } from '../lib/backup';
 
 type Handler = (a: A) => Promise<unknown>;
 const num = (v: unknown) => Number(v ?? 0);
@@ -225,13 +226,26 @@ export function registerTeam(H: Record<string, Handler>): void {
   // ---------- backups ----------
   // D1 keeps every change for 30 days (Time Travel: `wrangler d1 time-travel restore shop --timestamp=…`), so there
   // are no backup files here. Copies kept outside Cloudflare come with the photo storage (R2) port.
-  H.backups = async ({ s }) => { await requirePerm(s, 'backups'); return { backups: [], keep: 14, offsite: { enabled: false, timeTravel: true } }; };
-  H.backup_now = async ({ s }) => { await requirePerm(s, 'backups'); return { ok: true, file: null, backups: [], timeTravel: true }; };
+  H.backups = async ({ s }) => { await requirePerm(s, 'backups'); return { backups: await backupList(s), keep: BACKUP_KEEP, offsite: await offsiteStatus(s) }; };
   H.backup_offsite = async ({ s, method }) => {
     const u = await requirePerm(s, 'backups');
     if (method !== 'POST') fail('Not found', 404);
     if ((u.role ?? '') !== 'owner') fail('Only an owner can send the backup.', 403);
-    return fail('Not available on the test shop yet', 501);
+    return offsiteSend(s);
+  };
+  H.backup_now = async ({ s }) => {
+    const u = await requirePerm(s, 'backups');
+    const file = await makeBackup(s);
+    await logActivity(s, u, 'Backed up the database', file);
+    return { ok: true, file, backups: await backupList(s) };
+  };
+  H.backup_download = async ({ s, q }) => {
+    const u = await requirePerm(s, 'backups');
+    const name = q.get('file') ?? '';
+    const res = await backupDownload(s, name);
+    if (!res) fail('Backup not found', 404);
+    await logActivity(s, u, 'Downloaded a backup', name);
+    return res!;
   };
 
   // ---------- team ----------

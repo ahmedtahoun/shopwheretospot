@@ -26,6 +26,11 @@
   // The Worker itself, so each timed check runs as its own invocation (its own budget of 50 database calls on the free plan).
   "services": [{ "binding": "SELF", "service": "shop" }],
   "d1_databases": [{ "binding": "DB", "database_name": "shop", "database_id": "3a5ade1d-7866-4dc6-83cb-18299eb75244" }],
+  // Files (PHP: uploads/ and data/wa-media): uploads/products, uploads/orders, uploads/qr, uploads/thumbs (resized photos)
+  // and wa-media (chat files, private). One bucket, by prefix.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "shop-files" }],
+  // Photo resizing (PHP used GD): Cloudflare Images, free up to 5,000 new resizes a month; each result is kept in R2.
+  "images": { "binding": "IMAGES" },
   "vars": {
     "SITE_URL": "https://shop.wheretospot.com",
     "STAGING": "1"

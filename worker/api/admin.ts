@@ -2,6 +2,8 @@
 // user with the matching permission and, for writes, the CSRF token. The WhatsApp inbox, Telegram, the bot and
 // insights come with the messaging port; photos and files with the photo storage (R2) port.
 import { registerChat } from './admin-chat';
+import { registerFiles } from './admin-files';
+import { backupList } from '../lib/backup';
 import { phpJson, round, mbSubstr, mbLen, phpInt, phpFloat, phpStr, phpTrim, numberFormat, validEmail, randomHex, phpJsonU, phpJsonPlain } from '../lib/php';
 import { loadProducts, loadBrands, type Row, SHOP } from '../lib/catalog';
 import { seoLookups, seoItem, type Ctx } from '../lib/seo';
@@ -266,7 +268,6 @@ H.dashboard = async ({ s, q }) => {
 };
 
 // Backups: Cloudflare D1 keeps every change for 30 days (Time Travel), so there are no backup files to list.
-export async function backupList(_s: Shop): Promise<Row[]> { return []; }
 
 // ---------- targets & commissions ----------
 H.targets = async ({ s, q }) => { await requirePerm(s, 'targets'); return teamPerformance(s, q.get('month') ?? ''); };
@@ -601,6 +602,7 @@ registerOrders(H, orderOut);
 registerBrands(H);
 registerTeam(H);
 registerChat(H);
+registerFiles(H);
 
 // ---------- the endpoint ----------
 export async function handleAdmin(request: Request, env: Env, url: URL, ctx: Ctx, ec: ExecutionContext): Promise<Response> {
@@ -616,8 +618,7 @@ export async function handleAdmin(request: Request, env: Env, url: URL, ctx: Ctx
     }
     const h = H[action];
     if (!h) {
-      // Files come with photo storage (R2, Phase 6).
-      if (/^(image_|order_file_|brand_logo|backup_download)/.test(action)) {
+      if (/^$/.test(action)) {
         res = jsonOut(s, { error: 'Not available on the test shop yet', path: '/api/admin.php', action }, 501);
       } else res = jsonOut(s, { error: 'Not found' }, 404);
     } else {

@@ -18,7 +18,7 @@ export interface Shop { request: Request; env: Env; db: D1Database; site: string
   session?: import('./team').Session; user?: Row | null; deviceId?: string;
   // Per-request cache (products, settings) and PHP's register_shutdown_function: work that runs after the reply,
   // one after another in the order it was added (also what's added while it runs). See afterReply().
-  memo: Row; after: (() => Promise<unknown>)[]; afterStarted?: boolean }
+  memo: Row; after: (() => Promise<unknown>)[]; afterStarted?: boolean; files?: Record<string, File> }
 // The Shops made for one request, so the Worker's entry can start their after-reply work once the answer is ready.
 const shopsOf = new WeakMap<ExecutionContext, Shop[]>();
 export const makeShop = (request: Request, env: Env, ctx: ExecutionContext): Shop => {
@@ -55,7 +55,11 @@ export async function readBody(s: Shop): Promise<Row> {
   let b: Row = {};
   try {
     if (ct.toLowerCase().includes('application/json')) { const v = JSON.parse(await s.request.text()); b = v && typeof v === 'object' ? v : {}; }
-    else if (/multipart\/form-data|application\/x-www-form-urlencoded/i.test(ct)) { const f = await s.request.formData(); for (const [k, v] of f) if (typeof v === 'string') b[k] = v; }
+    else if (/multipart\/form-data|application\/x-www-form-urlencoded/i.test(ct)) {
+      const f = await s.request.formData();
+      // Text fields are the body ($_POST); uploaded files are kept apart ($_FILES).
+      for (const [k, v] of f) if (typeof v === 'string') b[k] = v; else (s.files ??= {})[k] = v as unknown as File;
+    }
   } catch { b = {}; }
   return (s.body = b);
 }

@@ -52,6 +52,7 @@ createServer(async (req, res) => {
     if (body?.messaging_product === 'whatsapp') return reply(200, body.status ? { success: true } : { messaging_product: 'whatsapp', messages: [{ id: 'wamid.OUT' + (++n) }] });
     return reply(200, body?.sender_action ? { recipient_id: body?.recipient?.id } : { recipient_id: body?.recipient?.id, message_id: 'mid.OUT' + (++n) });
   }
+  if (/^\/v[\d.]+\/\d+\/media$/.test(url.pathname) && req.method === 'POST') return reply(200, { id: 'media' + (++n) });
   if ((g = url.pathname.match(/^\/v[\d.]+\/(\d+)\/message_templates$/))) {
     if (req.method === 'POST') return reply(200, { id: 'tpl' + (++n), status: 'PENDING', category: body?.category });
     return reply(200, { data: [{ name: 'wts_follow_up', language: 'ar', status: 'APPROVED', category: 'MARKETING' }, { name: 'wts_order_shipped', language: 'ar', status: 'APPROVED', category: 'UTILITY' }] });

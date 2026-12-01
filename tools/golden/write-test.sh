@@ -33,9 +33,8 @@ cp "$WORK/data/shop.sqlite" "$WORK/start.sqlite"
 printf 'mock-bosta-secret' > "$WORK/data/bosta-webhook-secret.txt"
 touch "$WORK/data/bosta-sync.txt"   # the PHP shop syncs Bosta at most every 2 hours: not during the test
 printf 'test-setup-key' > "$WORK/data/SETUP_KEY.txt"   # payment links: a test key on both sides, never the live one
-# Product photos for WhatsApp (made with GD in PHP) come to the Worker with R2 (Phase 6): PHP runs without GD here, so both send the card as text.
 printf '#!/bin/sh\nexec node %s\n' "$PWD/tools/golden/sendmail-stub.mjs" > "$WORK/sendmail"; chmod +x "$WORK/sendmail"
-ANTHROPIC_BASE_URL="$M" WTS_DATA_DIR="$WORK/data" php -d disable_functions=imagecreatetruecolor -d sendmail_path="$WORK/sendmail" -d display_errors=0 -S 127.0.0.1:8099 -t . ../.claude/router.php >"$WORK/php.log" 2>&1 & PHP=$!
+ANTHROPIC_BASE_URL="$M" WTS_DATA_DIR="$WORK/data" php -d sendmail_path="$WORK/sendmail" -d display_errors=0 -S 127.0.0.1:8099 -t . ../.claude/router.php >"$WORK/php.log" 2>&1 & PHP=$!
 sleep 1.5
 curl -s -X POST $M/__reset >/dev/null
 node tools/golden/scenario.mjs http://127.0.0.1:8099 "$WORK/data/shop.sqlite" "$OUT/php.json"
@@ -59,5 +58,11 @@ for i in $(seq 90); do curl -sf -m 3 http://127.0.0.1:8097/__health >/dev/null &
 curl -s -X POST $M/__reset >/dev/null
 DB=$(ls -t "$WORK"/state/v3/d1/miniflare-D1DatabaseObject/*.sqlite | head -1)
 node tools/golden/scenario.mjs http://127.0.0.1:8097 "$DB" "$OUT/worker.json"
+# The daily backup the Worker made must restore: into SQLite, and into a fresh local D1 (the real restore path).
+if [ -f "$OUT/worker-admin-backup-download.gz" ]; then
+  gunzip -c "$OUT/worker-admin-backup-download.gz" > "$WORK/restore.sql"
+  sqlite3 "$WORK/restore.sqlite" < "$WORK/restore.sql" && echo "backup → sqlite3: $(sqlite3 "$WORK/restore.sqlite" "SELECT count(*) FROM sqlite_master WHERE type='table'") tables, $(sqlite3 "$WORK/restore.sqlite" 'SELECT count(*) FROM orders') orders (live copy: $(sqlite3 "$DB" 'SELECT count(*) FROM orders'))"
+  npx wrangler d1 execute shop --local --persist-to "$WORK/restore-d1" --file "$WORK/restore.sql" >"$WORK/restore-d1.log" 2>&1 && echo "backup → D1: $(grep -o '[0-9]* commands executed successfully' "$WORK/restore-d1.log" | head -1)" || { echo "backup → D1 FAILED"; tail -5 "$WORK/restore-d1.log"; }
+fi
 sleep 3; cp "$WORK/wrangler.log" "$OUT/wrangler.log"; cp "$WORK/php.log" "$OUT/php.log"
 node tools/golden/compare-writes.mjs "$OUT/php.json" "$OUT/worker.json"

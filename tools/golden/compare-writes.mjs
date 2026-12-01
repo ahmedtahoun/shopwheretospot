@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 
 const [a, b] = process.argv.slice(2, 4).map((f) => JSON.parse(readFileSync(f, 'utf8')));
 const show = Number(process.argv[process.argv.indexOf('--show') + 1] || 30);
+// A WhatsApp product photo's size in the chat history: a JPEG from GD (PHP) or Cloudflare Images (the Worker).
+for (const side of [a, b]) for (const m of side.saved.wa_messages ?? []) if (/^products\//.test(m.media_path ?? '')) m.media_size = '<size>';
 
 const norm = (v) => v === undefined ? null : JSON.parse(JSON.stringify(v)
   .replace(/https?:\/\/(localhost|127\.0\.0\.1):\d+/g, '<site>')
@@ -24,6 +26,15 @@ const norm = (v) => v === undefined ? null : JSON.parse(JSON.stringify(v)
   .replace(/"ip":"[^"]*"/g, '"ip":"<ip>"')
   .replace(/mock_cs_\d+/g, 'mock_cs_<n>')
   .replace(/(\\?"csrf\\?":\\?")[a-f0-9]{32}/g, '$1<csrf>')
+  // Uploaded files get a random name (photos, order files, logos); WhatsApp product photos are named from the photo's
+  // version (PHP: the file's date; the Worker: R2's tag) and the links Meta fetches are signed for an hour.
+  .replace(/-[a-f0-9]{12}\.(png|jpe?g|webp|pdf)\b/g, '-<hex>.$1')
+  .replace(/-[a-f0-9]{16}\.(png|jpe?g|webp|pdf)\b/g, '-<hex>.$1')
+  .replace(/products\/[a-f0-9]{20}\.jpg/g, 'products/<photo>.jpg')
+  .replace(/wa\.pm\.[a-f0-9]{20}/g, 'wa.pm.<photo>')
+  .replace(/(wa-file\.php\?f=)[^"\\&]+&e=\d+&s=[a-f0-9]{32}/g, '$1<signed>')
+  // Daily backups: a SQLite file in PHP, an SQL file in R2 on the Worker.
+  .replace(/(shop-<date>)\.sql(ite|\.gz)\b/g, '$1.<backup>')
   .replace(/\b[a-f0-9]{24}\b/g, '<token>')
   .replace(/\bp[0-9a-z]{6}[0-9a-f]{4}\b/g, 'p<new>')
   .replace(/(\\?"id\\?":\\?")[va][0-9a-f]{6}(\\?")/g, '$1<newid>$2')
@@ -32,7 +43,11 @@ const norm = (v) => v === undefined ? null : JSON.parse(JSON.stringify(v)
 // Known, deliberate differences: D1 keeps its own 30-day history, so the Worker lists no backup files.
 // The Worker has no disk (diskFree) and reports itself instead of a PHP version (ai.php).
 const known = (v) => { if (v && typeof v === 'object') { if ('lastBackup' in v) v.lastBackup = '<backup>'; if ('diskFree' in v) v.diskFree = '<disk>';
-  if ('phpOk' in v && 'php' in v) v.php = '<runtime>'; for (const k in v) known(v[k]); } return v; };
+  if ('phpOk' in v && 'php' in v) v.php = '<runtime>';
+  // A WhatsApp product photo: a JPEG from GD (PHP) or Cloudflare Images (the Worker), so its size differs.
+  if (v.mime === 'image/jpeg' && /\.jpg$/.test(String(v.name ?? '')) && 'size' in v) v.size = '<size>';
+  if ('storage' in v && 'diskFree' in v) v.storage = '<bytes>'; // the chat files' total, which includes those photos
+  for (const k in v) known(v[k]); } return v; };
 const diffs = [];
 const cmp = (where, x, y) => { const nx = JSON.stringify(known(norm(x))), ny = JSON.stringify(known(norm(y))); if (nx !== ny) diffs.push({ where, php: norm(x), worker: norm(y) }); };
 
@@ -56,7 +71,12 @@ for (const t of Object.keys(a.saved)) {
 }
 // Anthropic's PHP library sorts a request's fields by name and the JavaScript one doesn't: same request, other order.
 const sortKeys = (v) => (Array.isArray(v) ? v.map(sortKeys) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v);
-for (const list of [a.sent, b.sent]) for (const m of list) if (m.path === '/v1/messages') m.body = sortKeys(m.body);
+for (const list of [a.sent, b.sent]) for (const m of list) {
+  if (m.path === '/v1/messages') m.body = sortKeys(m.body);
+  // A photo uploaded to WhatsApp: the JPEG's bytes come from two different image libraries.
+  if (/\/media$/.test(m.path ?? '')) m.body = '<upload>';
+}
+
 const sx = a.sent, sy = b.sent;
 for (let i = 0; i < Math.max(sx.length, sy.length); i++) cmp('sent #' + i + ' · ' + (sx[i]?.subject ?? sx[i]?.path ?? sy[i]?.subject ?? sy[i]?.path), sx[i], sy[i]);
 
