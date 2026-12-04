@@ -73,3 +73,14 @@ switch day, merge `cloudflare` into `main` and change the workflow's branch to `
 - Submit the Meta App Review (Messenger replies need Advanced access). The privacy page is now served by Cloudflare.
 - After two quiet weeks: cancel the cPanel hosting at Namecheap, before 15 May 2027. Keep the last
   `_cpanel-backup` folder.
+
+## Log: 4 Dec 2026
+
+- `pause`: the old server's cron line commented out (06:3x UTC).
+- `copy`: 66 orders (newest 3 Dec 21:43), 291 chats, 2,195 messages into D1; 259 files into R2 (one upload was refused
+  the first time and went through on the second run).
+- `keys`: 25 secrets copied; `BREVO_API_KEY` set by hand on 1 Dec. `SETUP_KEY` new (none on the server).
+- DNS: `A shop 192.64.118.96` deleted; `wrangler deploy` with the custom domain (f8f02a5, also deployed by GitHub).
+  Live: `/__health` says `staging:false`, no `noindex`, all pages 200, Telegram's webhook points here with no errors.
+- Found: the last WhatsApp customer message on the old shop was 30 Nov 07:49 and the last WhatsApp webhook 1 Dec 13:00,
+  so WhatsApp was quiet (or disconnected at Meta) before the switch. Checked with a real message during the test.
