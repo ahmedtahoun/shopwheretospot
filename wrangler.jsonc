@@ -7,7 +7,9 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  "workers_dev": true,
+  // Live since switch day: only shop.wheretospot.com (no second copy at workers.dev for Google to find).
+  "workers_dev": false,
+  "routes": [{ "pattern": "shop.wheretospot.com", "custom_domain": true }],
   "preview_urls": false,
   "observability": { "enabled": true },
   // Smart Placement: Cloudflare runs the Worker near the database (D1 is in Western Europe) when that's faster than near
@@ -35,7 +37,6 @@
   // Photo resizing (PHP used GD): Cloudflare Images, free up to 5,000 new resizes a month; each result is kept in R2.
   "images": { "binding": "IMAGES" },
   "vars": {
-    "SITE_URL": "https://shop.wheretospot.com",
-    "STAGING": "1"
+    "SITE_URL": "https://shop.wheretospot.com"
   }
 }
