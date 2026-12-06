@@ -1,0 +1,42 @@
+// Cloudflare: the shop as the Worker "shop" (test address first, shop.wheretospot.com on switch day).
+// Static files: the repo's public files, copied into dist/ by `npm run build` (filtered by .assetsignore); the Worker (worker/index.ts) answers
+// everything the PHP in api/ used to answer, at the same addresses.
+// Secrets (never in git) are set with `npx wrangler secret put NAME`, see docs/CLOUDFLARE-PORT.md.
+{
+  "name": "shop",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // Live since switch day: only shop.wheretospot.com (no second copy at workers.dev for Google to find).
+  "workers_dev": false,
+  "routes": [{ "pattern": "shop.wheretospot.com", "custom_domain": true }],
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Smart Placement: Cloudflare runs the Worker near the database (D1 is in Western Europe) when that's faster than near
+  // the visitor. Dashboard pages make ~30 database calls one after another, so each trip counts.
+  "placement": { "mode": "smart" },
+  // Runs before every `wrangler dev` and `wrangler deploy`: fills dist/ with the public files.
+  "build": { "command": "node tools/build/assets.mjs", "watch_dir": "worker" },
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  // The product page template is bundled as text (worker/api/pages.ts imports it).
+  "rules": [{ "type": "Text", "globs": ["**/*.dc.html"], "fallthrough": true }],
+  // Every minute, like PHP's cPanel cron: reminders, follow-ups, summaries and the shop's timed checks (worker/index.ts).
+  "triggers": { "crons": ["* * * * *"] },
+  // The Worker itself, so each timed check runs as its own invocation (its own budget of 50 database calls on the free plan).
+  "services": [{ "binding": "SELF", "service": "shop" }],
+  "d1_databases": [{ "binding": "DB", "database_name": "shop", "database_id": "3a5ade1d-7866-4dc6-83cb-18299eb75244" }],
+  // Files (PHP: uploads/ and data/wa-media): uploads/products, uploads/orders, uploads/qr, uploads/thumbs (resized photos)
+  // and wa-media (chat files, private). One bucket, by prefix.
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "shop-files" }],
+  // Photo resizing (PHP used GD): Cloudflare Images, free up to 5,000 new resizes a month; each result is kept in R2.
+  "images": { "binding": "IMAGES" },
+  "vars": {
+    "SITE_URL": "https://shop.wheretospot.com"
+  }
+}

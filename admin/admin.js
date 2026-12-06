@@ -3912,19 +3912,19 @@
   }
 
   // ---------- backups ----------
-  // Backups → the weekly copy off the server: a locked zip sent to the owners on Telegram (api/offsite.php).
+  // Backups → the weekly copy off Cloudflare: a locked file sent to the owners on Telegram (worker/lib/backup.ts).
   function offsiteCard(o) {
     const todo = [];
     if (!o.zipLock) todo.push('The server can’t make password-protected zip files. Ask the hosting to enable PHP’s zip extension.');
-    if (!o.password) todo.push('Add a backup password (at least 10 characters) to api/config.local.php on the server: \'backup_password\' => \'…\'. Save it somewhere safe too (a password manager or on paper): you need it to open the backups.');
+    if (!o.password) todo.push('Add a backup password (at least 10 characters) as the secret BACKUP_PASSWORD in Cloudflare (Workers → shop → Settings → Variables and secrets). Save it somewhere safe too (a password manager or on paper): you need it to open the backups.');
     if (!o.telegram) todo.push('Set up Telegram (Settings → WhatsApp → Telegram alerts).');
     else if (!o.owners.length) todo.push('Connect your Telegram: in the WhatsApp inbox press ✈️ Telegram and follow the link. Only owners receive the backup.');
     const ready = !todo.length;
     const last = o.last ? new Date(o.last.replace(' ', 'T') + 'Z') : null;
     const late = last && Date.now() - last > (o.everyDays + 2) * 86400000;
-    return '<div class="card stack" style="margin-bottom:16px;gap:12px"><h2>Copy off the server<span class="spacer"></span>' +
+    return '<div class="card stack" style="margin-bottom:16px;gap:12px"><h2>Copy off Cloudflare<span class="spacer"></span>' +
         (ready ? (last && !late ? '<span class="pill good">✓ Weekly on Telegram</span>' : '<span class="pill warn">Not sent yet</span>') : '<span class="pill bad">✕ Not set up</span>') + '</h2>' +
-      '<p class="muted" style="margin:0;line-height:1.6">The copies below live on the hosting server. Every ' + o.everyDays + ' days the latest one (with product photos and customers’ order files) is also sent to the owners on Telegram, in a zip locked with your backup password. If the server is ever lost, that file restores the whole shop.</p>' +
+      '<p class="muted" style="margin:0;line-height:1.6">The copies below are kept in Cloudflare. Every ' + o.everyDays + ' days the latest one (with product photos and customers’ order files) is also sent to the owners on Telegram, in a file locked with your backup password. If Cloudflare is ever lost, that file restores the whole shop.</p>' +
       (ready ? '<div class="list"><div class="li"><span>Goes to</span><span><b>' + esc(o.owners.join(', ')) + '</b></span></div>' +
         '<div class="li"><span>Last sent</span><span>' + (last ? dateTime(o.last) + ' · ' + fmtSize(o.lastSize) + (o.lastNote ? ' · <span class="muted">' + esc(o.lastNote) + '</span>' : '') : '—') + '</span></div></div>' : '') +
       (o.error ? '<div class="err">' + esc(o.error) + '</div>' : '') +
@@ -3945,9 +3945,11 @@
           '<td class="num"><a class="btn sm" href="' + API + '?action=backup_download&file=' + encodeURIComponent(b.file) + '">' + icon('download') + 'Download</a></td></tr>').join('') +
         '</tbody></table></div>' : '<div class="card empty">No backups yet. Press “Back up now”.</div>') +
       '<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:600">How to restore a backup</summary><ol class="muted" style="line-height:1.8;margin:12px 0 0">' +
-      '<li>From Telegram: save the zip and open it with the backup password (Windows: 7-Zip; Mac: Keka or The Unarchiver). Inside is <code>shop.sqlite</code>, plus the <code>uploads</code> folders to put back in the website folder.</li>' +
-      '<li>In cPanel → File Manager, open the <code>wts-shop-data</code> folder.</li><li>Rename <code>shop.sqlite</code> to <code>shop-old.sqlite</code> (keep it until you’re sure).</li>' +
-      '<li>Upload the backup file and rename it to <code>shop.sqlite</code>. Delete any <code>shop.sqlite-wal</code> and <code>shop.sqlite-shm</code> files.</li><li>Reload the dashboard.</li></ol></details>';
+      '<li>Download a copy above (<code>.sql.gz</code>), or from Telegram save the locked file and unlock it in Terminal: <code>openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -md sha256 -in FILE.enc -out backup.tar.gz</code> (it asks for the backup password), then double-click <code>backup.tar.gz</code>. Inside are <code>shop.sql</code> and the <code>uploads</code> folders.</li>' +
+      '<li>Double-click the <code>.sql.gz</code> file to get <code>shop.sql</code>.</li>' +
+      '<li>In the shop’s repository, run <code>npx wrangler d1 execute shop --remote --file shop.sql</code>. It replaces every table with the copy.</li>' +
+      '<li>Photos and order files, if any are missing: <code>npx wrangler r2 object put shop-files/uploads/… --file …</code>, or ask Claude to put the <code>uploads</code> folder back.</li>' +
+      '<li>Reload the dashboard.</li></ol></details>';
     const os = $('#bkOff'); if (os) os.onclick = async () => {
       os.disabled = true; os.textContent = 'Sending…';
       try { const r = await api('backup_offsite', { method: 'POST' }); toast('Backup sent to ' + r.to.join(', ') + ' on Telegram'); pageBackups(); }
