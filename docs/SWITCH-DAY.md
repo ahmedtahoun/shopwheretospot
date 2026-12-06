@@ -62,9 +62,9 @@ The old server keeps working all evening: nothing there is changed except the on
 
 ## Deploying from GitHub
 
-`.github/workflows/deploy-cloudflare.yml` checks the code and deploys on every push to the `cloudflare` branch. It deploys
-once the repository has the secret `CLOUDFLARE_API_TOKEN` (until then it checks the code and skips the deploy). After
-switch day, merge `cloudflare` into `main` and change the workflow's branch to `main`.
+`.github/workflows/deploy-cloudflare.yml` checks the code and deploys on every push to `main` (the `cloudflare` branch was
+merged into `main` on 6 Dec 2026). The repository secret `CLOUDFLARE_API_TOKEN` holds the deploy key. The cPanel deploy
+file (`.cpanel.yml`) is gone: the old server no longer serves the shop.
 
 ## After
 

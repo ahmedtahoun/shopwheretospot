@@ -1,13 +1,11 @@
-# Push to the cloudflare branch → check the code and publish it to Cloudflare (Worker "shop").
-# Before switch day that's the test address shop.wheretospot.workers.dev; after it, shop.wheretospot.com.
-# Once the cloudflare branch is merged into main (after switch day), change the branch below to main.
+# Push to main → check the code and publish it to Cloudflare (Worker "shop", shop.wheretospot.com, live since 4 Dec 2026).
 # Needs the repository secret CLOUDFLARE_API_TOKEN (Cloudflare → My Profile → API Tokens, template "Edit Cloudflare Workers",
 # plus D1 Edit). Secrets the shop uses (Paymob, WhatsApp…) live in Cloudflare, not here: a deploy keeps them.
 name: Deploy to Cloudflare
 
 on:
   push:
-    branches: [cloudflare]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
