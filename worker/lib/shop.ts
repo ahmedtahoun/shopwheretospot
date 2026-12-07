@@ -511,5 +511,10 @@ export async function notifyOrder(s: Shop, id: number): Promise<void> {
     subtotal: Number(o.subtotal), discount: Number(o.discount), promo: o.promo, shipping: Number(o.shipping), total: Number(o.total),
     rep: o.rep_name || null, source: o.source, payment: PAYMENT_METHODS[o.payment] ?? o.payment,
   }, items as any);
+  // Telegram too, after the reply (a slow Telegram never holds up the customer's checkout).
+  afterReply(s, async () => {
+    try { const tg = await import('./telegram'); await tg.tgNewOrder(s, orderNumber(id), { ...o, paymentLabel: PAYMENT_METHODS[o.payment] ?? o.payment }, items, money); }
+    catch (e) { await opsError(s, 'Telegram', 'The Telegram alert for ' + orderNumber(id) + ' could not be sent', e); }
+  });
   try { await brandNotifyOrder(s, o); } catch (e) { await opsError(s, 'Partner brands', 'A brand wasn’t emailed about ' + orderNumber(id), e); }
 }

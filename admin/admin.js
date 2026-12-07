@@ -169,6 +169,9 @@
     // #inbox/<chat id>: the "Open chat" button in a Telegram alert.
     const m = h.match(/^inbox\/(\d+)$/);
     if (m) { S.openWaChat = +m[1]; h = 'inbox'; history.replaceState(null, '', '#inbox'); }
+    // #orders/<id>: the "Open order" button in a new-order Telegram alert.
+    const mo = h.match(/^orders\/(\d+)$/);
+    if (mo) { S.openOrderId = +mo[1]; S.orderStatus = ''; S.orderQ = ''; S.orderDue = false; S.orderView = 'list'; h = 'orders'; history.replaceState(null, '', '#orders'); }
     S.route = h || 'dashboard';
     render();
   }
@@ -515,7 +518,7 @@
         '<th>Order</th><th>Customer</th><th>Items</th><th>Status</th>' + (bosta.enabled ? '<th>Bosta</th>' : '') + '<th>Date</th><th class="num">Total</th></tr></thead><tbody>' +
         d.orders.map((o, i) => '<tr class="click" data-i="' + i + '">' + (selectable ? '<td class="o-sel" data-nosel><input type="checkbox" class="sel" data-id="' + o.id + '" aria-label="Select ' + esc(o.number) + '"></td>' : '') +
           '<td class="o-num"><b>' + esc(o.number) + '</b></td><td class="o-cust"><b class="o-name">' + esc(o.customer) + '</b><div class="small muted o-phone">' + esc(o.phone) + '</div><div class="small muted">' + esc([o.district, o.city].filter(Boolean).join(', ')) + '</div></td>' +
-          '<td class="small o-items">' + o.items.map(itemHtml).join('') + (o.prepNotes ? '<div class="o-note" title="Order notes">📝 ' + esc(o.prepNotes) + '</div>' : '') + '</td><td class="o-st">' + pill(ORDER_TONE, o.status) + '<div class="small muted">' + esc(o.source) + (o.rep ? ' · ' + esc(o.rep) : '') + '</div></td>' +
+          '<td class="small o-items">' + o.items.map(itemHtml).join('') + (o.prepNotes ? '<div class="o-note" title="Order notes">📝 ' + esc(o.prepNotes) + '</div>' : '') + '</td><td class="o-st" data-nosel>' + statusPick(o) + '<div class="small muted">' + esc(o.source) + (o.rep ? ' · ' + esc(o.rep) : '') + '</div></td>' +
           (bosta.enabled ? '<td class="o-bosta">' + bostaPill(o) + '</td>' : '') +
           '<td class="small muted o-date">' + dateTime(o.createdAt) + '</td><td class="num o-tot"><b>' + egp(o.total) + '</b>' + payState(o) + '</td></tr>').join('') +
         '</tbody></table></div>' : '<div class="card empty">No orders match.</div>');
@@ -530,6 +533,8 @@
     $$('#view button').forEach((b) => b.onclick = () => { S.orderView = b.dataset.v; S.orderStatus = ''; pageOrders(); });
     let t; $('#q').oninput = (e) => { clearTimeout(t); t = setTimeout(() => { S.orderQ = e.target.value; pageOrders().then(() => { const el = $('#q'); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }); }, 350); };
     $$('tr[data-i]').forEach((tr) => tr.onclick = (e) => { if (e.target.closest('[data-nosel]')) return; orderDrawer(d.orders[+tr.dataset.i]); });
+    $$('select.st-pick').forEach((sel) => sel.onchange = () => changeStatus(d.orders.find((o) => o.id === +sel.dataset.id), sel));
+    if (S.openOrderId) { const o = d.orders.find((x) => x.id === S.openOrderId); S.openOrderId = null; if (o) orderDrawer(o); }
     if (!selectable) return;
     const sync = () => {
       S.sel = new Set($$('.sel').filter((c) => c.checked).map((c) => +c.dataset.id));
@@ -648,10 +653,13 @@
     }
     if (!physical) return '<div class="card small muted">🚚 Nothing to ship — this order only has marketing plans.</div>';
     if (o.status === 'Cancelled') return '<div class="card small muted">🚚 Cancelled orders can’t be shipped.</div>';
+    const linkForm = '<form id="bLink" class="card stack" novalidate><h2 style="margin:0">🔗 Made the shipment on Bosta’s website?</h2>' +
+      '<div class="small muted">Add its tracking number and this order follows it: Shipped, Delivered or Returned as Bosta moves it.</div>' +
+      '<div class="row"><input name="tracking" inputmode="numeric" autocomplete="off" placeholder="Bosta tracking number" style="max-width:220px"><button class="btn" type="submit">Link shipment</button></div></form>';
     const locOpts = (bosta.locations || []).map((l) => '<option value="' + esc(l.id) + '"' + ((bosta.defaultLocation ? l.id === bosta.defaultLocation : l.isDefault) ? ' selected' : '') + '>' + esc(l.name + (l.city ? ' — ' + l.city : '')) + '</option>').join('');
     const hasArea = !!o.districtId;
     const cod = o.payment === 'cod' ? Math.max(0, o.due != null ? o.due : o.total) : 0;
-    return '<form id="bf" class="card stack" novalidate><h2 style="margin:0">🚚 Ship with Bosta</h2>' +
+    return linkForm + '<form id="bf" class="card stack" novalidate><h2 style="margin:0">🚚 Ship with Bosta</h2>' +
       '<div class="ship-sum"><div><span class="small muted">Deliver to</span><b>' + esc([o.district, o.city].filter(Boolean).join(', ') || 'Area not chosen yet') + '</b>' +
         '<span class="small" dir="auto">' + esc(o.address || '') + '</span></div>' +
       '<div><span class="small muted">Courier collects</span><b>' + (cod ? egp(cod) : 'Nothing (paid)') + '</b></div></div>' +
@@ -708,6 +716,26 @@
       };
     };
     draw(d.payments, o.paid, o.due);
+  }
+
+  const tone = (st) => (ORDER_TONE[st] || [''])[0];
+  // The status as a dropdown in the orders list, for orders handled outside the shop (e.g. a shipment made on Bosta's site).
+  function statusPick(o) {
+    if (!can('orders')) return pill(ORDER_TONE, o.status);
+    return '<select class="st-pick pill ' + tone(o.status) + '" data-id="' + o.id + '" aria-label="Status of ' + esc(o.number) + '">' +
+      S.meta.orderStatuses.map((st) => '<option value="' + st + '"' + (st === o.status ? ' selected' : '') + '>' + ((ORDER_TONE[st] || [])[1] || '') + ' ' + st + '</option>').join('') + '</select>';
+  }
+  async function changeStatus(o, sel) {
+    const to = sel.value;
+    if (!o || to === o.status) return;
+    const warn = to === 'Shipped' || to === 'Delivered' ? '\n\nThe customer gets a WhatsApp message' + (to === 'Delivered' ? ' and a review request' : '') + '.' :
+      to === 'Cancelled' || to === 'Returned' ? '\n\nThe items go back in stock.' : '';
+    const bostaNote = o.tracking && ['Shipped', 'Delivered', 'Returned', 'Cancelled'].includes(to) ? '\n\nThis order has Bosta shipment ' + o.tracking + ': Bosta’s updates will keep changing it.' : '';
+    if ((warn || bostaNote) && !confirm('Change ' + o.number + ' from ' + o.status + ' to ' + to + '?' + warn + bostaNote)) { sel.value = o.status; return; }
+    sel.disabled = true;
+    try { await api('order_update', { method: 'POST', body: { id: o.id, status: to } }); o.status = to; sel.className = 'st-pick pill ' + tone(to); toast(o.number + ' → ' + to); }
+    catch (e) { sel.value = o.status; toast(e.message, true); }
+    sel.disabled = false;
   }
 
   async function orderDrawer(o) {
@@ -775,6 +803,18 @@
       try { const r = await api('order_file_upload', { method: 'POST', form: fd }); renderFiles(r.files); toast('File uploaded'); }
       catch (err) { toast(err.message, true); }
       e.target.value = '';
+    };
+    const link = $('#bLink');
+    if (link) link.onsubmit = async (e) => {
+      e.preventDefault();
+      const tracking = link.tracking.value.trim();
+      if (!tracking) return toast('Type the Bosta tracking number first.', true);
+      const btn = link.querySelector('button'); btn.disabled = true;
+      try {
+        let r = await api('bosta_link', { method: 'POST', body: { id: o.id, tracking } });
+        if (r.confirm) { if (!confirm(r.confirm)) { btn.disabled = false; return; } r = await api('bosta_link', { method: 'POST', body: { id: o.id, tracking, force: 1 } }); }
+        toast('Linked · Bosta: ' + r.label); reopen();
+      } catch (err) { toast(err.message, true); btn.disabled = false; }
     };
     const refresh = $('#bRefresh');
     if (refresh) refresh.onclick = async () => {
@@ -3969,7 +4009,7 @@
       '<div class="table-wrap"><table><thead><tr><th>Name</th><th>Role</th><th>Referral code</th><th>Order alerts</th><th>Status</th><th>Devices</th><th>Last sign-in</th></tr></thead><tbody>' +
       S.team.map((u) => '<tr class="click" data-id="' + u.id + '"><td><b>' + esc(u.name) + '</b>' + (u.id === S.user.id ? ' <span class="pill">You</span>' : '') + '<div class="small muted">' + esc(u.email) + (u.phone ? ' · ' + esc(u.phone) : '') + '</div></td>' +
         '<td><b>' + esc(u.role) + '</b><div class="small muted">' + esc(ROLE_INFO[u.role]) + '</div></td><td>' + (u.ref_code ? '<code>' + esc(u.ref_code) + '</code>' : '—') + '</td>' +
-        '<td>' + (u.notify ? '<span class="pill info">✉ Email</span>' : '<span class="muted">Off</span>') + '</td>' +
+        '<td>' + (u.notify ? '<span class="pill info">' + (u.tg ? '✉ Email · Telegram' : '✉ Email') + '</span>' : '<span class="muted">Off</span>') + '</td>' +
         '<td>' + (u.active ? '<span class="pill good">✓ Active</span>' : '<span class="pill bad">✕ Disabled</span>') + '</td><td><b>' + (u.devices || 0) + '</b>' + (u.last_device ? '<div class="small muted dev-last">' + esc(u.last_device) + '</div>' : '') + '</td><td class="small muted">' + dateTime(u.last_login) + '</td></tr>').join('') +
       '</tbody></table></div>' +
       '<div class="card" id="teamSec" style="margin-top:16px"></div>' +
@@ -3983,7 +4023,7 @@
       try {
         const r = await api('mail_test', { method: 'POST' });
         toast(r.subscribed ? 'Test sent to ' + r.to + ' via ' + r.via
-          : 'Test sent to ' + r.to + ' — but you are NOT subscribed to order alerts. Edit your row and tick “Email me new orders”.', !r.subscribed);
+          : 'Test sent to ' + r.to + ' — but you are NOT subscribed to order alerts. Edit your row and tick “Alert me about new orders”.', !r.subscribed);
       }
       catch (err) { toast(err.message, true); }
       e.target.disabled = false;
@@ -4002,7 +4042,7 @@
       '<label class="field">Referral code <span class="hint">Optional, for sales reps (e.g. AHMED10)</span><input type="text" name="ref_code" value="' + esc(u.ref_code || '') + '"></label>' +
       '<label class="field">' + (isNew ? 'Password' : 'New password') + ' <span class="hint">' + (isNew ? 'At least 8 characters — share it with them privately' : 'Leave blank to keep the current one') + '</span>' +
       '<input type="password" name="password" ' + (isNew ? 'required minlength="8"' : '') + ' autocomplete="new-password"></label>' +
-      '<label class="row" style="font-weight:600"><input type="checkbox" name="notify" ' + (u.notify ? 'checked' : '') + '> Email me new orders and enquiries</label>' +
+      '<label class="row" style="font-weight:600"><input type="checkbox" name="notify" ' + (u.notify ? 'checked' : '') + '> Alert me about new orders (email and Telegram) and enquiries (email)</label>' +
       '<label class="row" style="font-weight:600"><input type="checkbox" name="active" ' + (u.active ? 'checked' : '') + '> Can sign in</label></form>' +
       (isNew ? '' : '<div class="stack" style="margin-top:22px"><h3 style="margin:0">Devices</h3><div class="hint">Phones and computers ' + esc(u.name.split(' ')[0]) + ' signed in from. Android shows the exact model; iPhones only show the likely models (Apple hides it).</div><div id="devList" class="muted small">Loading…</div></div>' +
         '<div class="stack" style="margin-top:22px"><h3 style="margin:0">Recent sign-ins</h3><div id="loginList" class="muted small">Loading…</div></div>' +
