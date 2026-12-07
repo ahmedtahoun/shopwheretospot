@@ -492,7 +492,7 @@ export function imgSet(src, small, large) { const a = img(src, small), b = img(s
 
 // Shop entrances for each kind of visitor (?for=… or the share links /business, /cafes, /coffee, /beauty).
 // Each shows only its own categories, with the products listed in `first` at the top, its own headline,
-// and (wholesale: true) a request-a-quote form for Bonds wholesale / private-label coffee.
+// and (wholesale: true) a request-a-quote form for wholesale / private-label coffee.
 // Texts are English; the Arabic shop translates them (i18n.js).
 export const FOR_PAGES = {
   business: {
@@ -504,13 +504,13 @@ export const FOR_PAGES = {
   cafes: {
     door: 'For cafés & restaurants', doorLine: 'Review stands, QR menus & coffee supply', img: 'images/doors/cafes.jpg',
     eyebrow: 'For cafés & restaurants', title: 'Everything your café needs to grow',
-    lead: 'Google review stands, QR menu coasters and table numbers printed with your logo — and specialty coffee from Bonds Coffee Roasters, wholesale or under your own label.',
+    lead: 'Google review stands, QR menu coasters and table numbers printed with your logo — and specialty coffee from Cairo Roast, wholesale or under your own label.',
     cats: ['nfc', 'stands', 'coffee'], first: ['acr-a-stand-8x10', 'acr-qr-coaster', 'nfc-qr-stand'], wholesale: true,
   },
   coffee: {
     door: 'Specialty coffee', doorLine: 'Fresh beans from our roasting partners', img: 'images/doors/coffee.jpg',
     eyebrow: 'Specialty coffee', title: 'Freshly roasted coffee beans',
-    lead: 'Blends and single origins from Bonds Coffee Roasters, in 250 g and 1 kg, delivered across Egypt. Buying for a café or office? Ask for wholesale prices.',
+    lead: 'Blends and single origins from Cairo Roast, in 250 g and 1 kg, delivered across Egypt. Buying for a café or office? Ask for wholesale prices.',
     cats: ['coffee'], first: [], wholesale: true, brands: true,
   },
   beauty: {

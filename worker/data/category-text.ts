@@ -87,11 +87,11 @@ export const SEO_CATEGORY_TEXT: Record<string, Record<"en" | "ar", { title: stri
     "coffee": {
         "en": {
             "title": "Specialty coffee delivered in Egypt",
-            "intro": "Specialty coffee blends and single origins from our partner roaster, Bonds Coffee Roasters, delivered across Egypt. Cafés and offices can also ask for wholesale prices, tailored roasting or coffee under their own brand.",
+            "intro": "Specialty coffee blends and single origins from our partner, Cairo Roast, delivered across Egypt. Cafés and offices can also ask for wholesale prices, tailored roasting or coffee under their own brand.",
             "faq": [
                 [
                     "Who roasts the coffee?",
-                    "Bonds Coffee Roasters, our official partner. The coffee comes directly from the roaster."
+                    "Cairo Roast, our official partner. It picks specialty coffee from partner roasteries in Egypt, and it comes fresh in a Cairo Roast bag."
                 ],
                 [
                     "Do you supply cafés and offices?",
@@ -105,11 +105,11 @@ export const SEO_CATEGORY_TEXT: Record<string, Record<"en" | "ar", { title: stri
         },
         "ar": {
             "title": "قهوة مختصة بتوصيل لكل مصر",
-            "intro": "بلندات قهوة مختصة وقهوة أحادية المصدر من شريكنا بوندز لتحميص القهوة، بتوصيل لكل مصر. والكافيهات والشركات تقدر تطلب أسعار جملة أو تحميص حسب الطلب أو قهوة باسم علامتها.",
+            "intro": "بلندات قهوة مختصة وقهوة أحادية المصدر من شريكنا محمصة القاهرة، بتوصيل لكل مصر. والكافيهات والشركات تقدر تطلب أسعار جملة أو تحميص حسب الطلب أو قهوة باسم علامتها.",
             "faq": [
                 [
                     "مين اللي بيحمّص القهوة؟",
-                    "بوندز لتحميص القهوة، شريكنا الرسمي، والقهوة بتيجي من المحمصة مباشرة."
+                    "محمصة القاهرة، شريكنا الرسمي. بتختار قهوة مختصة من محامص شريكة في مصر، وبتوصلك طازة في كيس محمصة القاهرة."
                 ],
                 [
                     "بتوردوا للكافيهات والشركات؟",
