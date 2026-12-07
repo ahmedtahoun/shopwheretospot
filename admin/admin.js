@@ -322,8 +322,12 @@
     const monthName = new Date(perf.month + '-01T00:00:00').toLocaleDateString(LOC, { month: 'long', year: 'numeric' });
     const money = !!d.money;
     const mine = d.own ? perf.members[0] : !money ? perf.members.find((m) => m.id === S.user.id) : null;
-    const actions = (can('sell') ? '<button class="btn primary" id="dashNew">+ New order</button>' : '') + rangeSeg;
+    const actions = (d.canReset && !d.freshStart ? '<button class="btn" id="dashFresh" title="Count orders, leads and quotes from today on. Nothing is deleted.">↺ Start from zero</button>' : '') +
+      (can('sell') ? '<button class="btn primary" id="dashNew">+ New order</button>' : '') + rangeSeg;
     $('#main').innerHTML = header('Dashboard', 'Hello ' + esc(S.user.name.split(' ')[0]) + ' — here’s ' + (d.own ? 'your work in ' : '') + periodText + '.', actions) +
+      (d.freshStart ? '<div class="banner-link fresh">🧮 <b>Counting from ' + esc(new Date(d.freshStart + 'T12:00:00').toLocaleDateString(LOC, { day: 'numeric', month: 'short', year: 'numeric' })) + '</b>' +
+        ' <span>· older orders, leads and quotes are kept in their pages and reports, just not counted here</span>' +
+        (d.canReset ? ' <button class="btn sm" id="freshChange">Change date</button> <button class="btn sm" id="freshOff">Count everything again</button>' : '') + '</div>' : '') +
       // First week of a month: last month's report is ready.
       (d.reportReady && can('revenue') ? '<a class="banner-link" href="#reports" data-rm="' + d.reportReady + '">📊 <b>' + esc(new Date(d.reportReady + '-01T12:00:00').toLocaleDateString(LOC, { month: 'long', year: 'numeric' })) + ' report is ready</b> <span>· orders, sales, expenses and profit →</span></a>' : '') +
       (mine ? '<div class="me">' + targetCard('My orders · ' + monthName, mine.orders, mine.orders_target, (n) => n) +
@@ -334,7 +338,7 @@
       '<div class="kpis">' +
       (money ? kpi('Revenue', egp(k.revenue), 'excl. cancelled & returned') : kpi('Waiting to confirm', k.pending, '<a href="#orders" data-status="Pending">Call them now →</a>')) +
       kpi('Orders', k.orders, money ? 'avg ' + egp(k.aov) : periodShort + ', excl. cancelled') +
-      (money && !d.own ? '' : kpi('Shipped', k.shipped, 'on the way now') + kpi('Delivered', k.delivered, 'all time') + kpi('Cancelled / returned', k.lost, 'all time')) +
+      (money && !d.own ? '' : kpi('Shipped', k.shipped, 'on the way now') + kpi('Delivered', k.delivered, d.freshStart ? 'since ' + fmtDay(d.freshStart) : 'all time') + kpi('Cancelled / returned', k.lost, d.freshStart ? 'since ' + fmtDay(d.freshStart) : 'all time')) +
       (d.spent && shown('expenses') ? kpi('Expenses', egp(d.spent.total), periodShort + ' · <a href="#expenses">Open →</a>') : '') +
       (d.spent && shown('expenses') && d.spent.owed > 0 ? kpi('Owed to suppliers', egp(d.spent.owed), '<a href="#expenses" data-xsup>View suppliers →</a>') : '') +
       (d.toCollect ? kpi('To collect', egp(d.toCollect.amount), d.toCollect.orders ? '<a href="#orders" data-xdue>' + d.toCollect.orders + ' order' + (d.toCollect.orders > 1 ? 's' : '') + ' with a balance →</a>' : 'everything is paid') : '') +
@@ -384,6 +388,18 @@
     const ab = $('#abLeads'); if (ab) ab.onclick = () => { S.leadQ = 'Left checkout'; S.leadStatus = ''; S.leadView = 'list'; };
     const rl = $('[data-rm]'); if (rl) rl.onclick = () => { S.reportMonth = rl.dataset.rm; };
     const dn = $('#dashNew'); if (dn) dn.onclick = () => newOrderDrawer();
+    const freshSet = async (day) => {
+      try { await api('dash_start', { method: 'POST', body: { day } }); toast(day ? 'The dashboard counts from ' + (day === 'today' ? 'today' : day) : 'The dashboard counts everything again'); pageDashboard(); }
+      catch (e) { toast(e.message, true); }
+    };
+    const df = $('#dashFresh'); if (df) df.onclick = () => {
+      if (confirm('Start the dashboard from zero today?\n\nEvery number here (revenue, orders, to collect, waiting to confirm, leads, quotes, follow-ups, profit) will count only what comes in from today on.\n\nNothing is deleted: older orders and leads stay in Orders and Leads, and past monthly reports don’t change. You can undo it any time.')) freshSet('today');
+    };
+    const fc = $('#freshChange'); if (fc) fc.onclick = () => {
+      const day = prompt('Count from which day? (YYYY-MM-DD)', d.freshStart);
+      if (day && day.trim()) freshSet(day.trim());
+    };
+    const fo = $('#freshOff'); if (fo) fo.onclick = () => { if (confirm('Count everything again, including orders and leads from before ' + d.freshStart + '?')) freshSet(''); };
     const xsu = $('[data-xsup]'); if (xsu) xsu.onclick = () => { S.expTab = 'suppliers'; };
     const xdu = $('[data-xdue]'); if (xdu) xdu.onclick = () => { S.orderDue = true; S.orderStatus = ''; S.orderQ = ''; S.orderView = 'list'; };
     const tb = $('#setTargets'); if (tb) tb.onclick = () => targetsDrawer(perf.month);

@@ -364,6 +364,22 @@ export function bostaFindArea(cityId: string, districtId: string): { city: Row; 
 export interface OrderOpts { by_team?: boolean; rep_id?: number | null; created_by?: number | null; source?: string; payment?: string; status?: string;
   discount?: number; shipping?: number | string | null; notes?: string; paid_now?: number | string; deposit_method?: string }
 
+// What one unit of a size costs us. A product's cost is for its main size (e.g. 1 kg), so a smaller size costs its
+// share: by the brand's price for that size when it has one, else by its size ratio, else by its price share.
+// (Before Dec 2026 every size was costed at the main size's cost: a 250 g bag looked like a loss.)
+export function sizeCost(p: Row, variant: Row | null): number {
+  const base = phpFloat(p.cost);
+  if (base <= 0) return 0;
+  if (!variant) return base;
+  if (phpFloat(variant.cost) > 0) return phpFloat(variant.cost);
+  const bp = phpFloat(p.brand_price), vbp = phpFloat(variant.brandPrice);
+  if (bp > 0 && vbp > 0) return round(base * vbp / bp, 2);
+  const ratio = phpFloat(variant.ratio);
+  if (ratio > 0) return round(base * ratio, 2);
+  const main = phpFloat(p.price), vp = phpFloat(variant.price);
+  return main > 0 && vp > 0 ? round(base * vp / main, 2) : base;
+}
+
 export async function createOrder(s: Shop, input: Row, opts: OrderOpts = {}, attempt = 0): Promise<{ id: number; number: string; total: number; shipping: number; discount: number }> {
   const team = !!opts.by_team;
   const name = strIn(input.name, 120), email = strIn(input.email, 160), phone = strIn(input.phone, 40), address = strIn(input.address, 500);
@@ -413,7 +429,8 @@ export async function createOrder(s: Shop, input: Row, opts: OrderOpts = {}, att
     const freshVariant = variant ? asList(productJsonArr(fresh, 'variants')).find((v) => phpStr(v.id) === phpStr(variant.id)) ?? variant : null;
     if (p.cat !== 'services' && variantStock(fresh, freshVariant) < taken[key]) throw new ShopError(lineName + ': only ' + variantStock(fresh, freshVariant) + ' left in stock.');
     const line: Row = { id: p.id, name: lineName, qty, price: unit, total: lineTotal, cat: p.cat };
-    if (phpFloat(p.cost) > 0) line.cost = phpFloat(p.cost);
+    const unitCost = sizeCost(p, variant);
+    if (unitCost > 0) line.cost = unitCost;
     if (variant) line.variant = phpStr(variant.id);
     if (team && strIn(it.note, 1000) !== '') line.note = strIn(it.note, 1000);
     if (addons.length) line.addons = addons;
