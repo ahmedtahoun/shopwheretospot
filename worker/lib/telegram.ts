@@ -94,6 +94,20 @@ const seenRecently = (u: Row): boolean => !!u.wa_seen_at && parseUtc(String(u.wa
 const APP_AR: Record<string, string> = { WhatsApp: 'واتساب', Instagram: 'إنستجرام', Messenger: 'ماسنجر' };
 
 // A new customer message: to whoever has the chat, unless the dashboard is on their screen.
+// A new order on Telegram, for everyone who ticked "Alert me about new orders" (Team) and connected Telegram.
+// The same people get it by email (notifyNewOrder). The button opens the order in the dashboard.
+export async function tgNewOrder(s: Shop, number: string, o: Row, items: Row[], money: (n: number) => string): Promise<void> {
+  if (!tgReady(s)) return;
+  const { results: users } = await s.db.prepare('SELECT id, name, tg_chat_id FROM users WHERE active = 1 AND notify = 1 AND tg_chat_id IS NOT NULL').all<Row>();
+  if (!users.length) return;
+  const where = [o.district, o.city].map((x) => String(x ?? '').trim()).filter((x) => x !== '' && x !== '0').join(', ');
+  const lines = items.slice(0, 12).map((l) => '• ' + Math.trunc(Number(l.qty)) + '× ' + tgH(String(l.name ?? ''))).join('\n') + (items.length > 12 ? '\n• …' : '');
+  const html = '🛒 <b>New order · طلب جديد ' + tgH(number) + '</b>\n<b>' + tgH(money(Number(o.total))) + '</b> · ' + tgH(String(o.paymentLabel ?? '')) + '\n\n' +
+    tgH(String(o.customer ?? '')) + '\n' + tgH(String(o.phone ?? '')) + (where ? '\n' + tgH(where) : '') + '\n\n' + lines +
+    '\n\n<i>' + tgH(String(o.source || 'Website')) + (o.rep_name ? ' · ' + tgH(String(o.rep_name)) : '') + '</i>';
+  for (const u of users) await tgSendUser(s, u, html, ['Open order · افتح الطلب', s.site + '/admin/#orders/' + Math.trunc(Number(o.id))]);
+}
+
 export async function tgAlertMessage(s: Shop, chat: Row): Promise<void> {
   if (!tgReady(s)) return;
   for (const u of await tgChatRecipients(s, chat)) {

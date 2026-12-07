@@ -131,6 +131,12 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
 .pill.bad{background:var(--bad-soft);color:var(--bad)}
 .pill.info{background:var(--info-soft);color:var(--info)}
 .pill.accent{background:var(--accent-soft);color:var(--accent-2)}
+/* Orders list: the status pill is a dropdown (change it without opening the order). */
+select.st-pick.pill{appearance:none;-webkit-appearance:none;border:0;cursor:pointer;font:inherit;font-size:12px;font-weight:600;padding:3px 24px 3px 10px;width:auto;min-height:0;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 12px) 52%,calc(100% - 8px) 52%;background-size:4px 4px,4px 4px;background-repeat:no-repeat}
+select.st-pick.pill:not(.good):not(.warn):not(.bad):not(.info):not(.accent){background-color:var(--line-2);color:var(--ink-2)}
+select.st-pick.pill:disabled{opacity:.6;cursor:wait}
 
 /* ---------- chart ---------- */
 .chart{position:relative}

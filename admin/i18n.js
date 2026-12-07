@@ -283,10 +283,10 @@
     // team
     'Who can sign in to this dashboard, and what they can do.': 'من يمكنه الدخول إلى لوحة التحكم، وماذا يمكنه أن يفعل.', '🎯 Monthly targets': '🎯 الأهداف الشهرية',
     'Send test alert to me': 'أرسل لي تنبيهًا تجريبيًا', '+ Add team member': '+ إضافة عضو', 'Role': 'الدور', 'Referral code': 'كود الإحالة', 'Order alerts': 'تنبيهات الطلبات',
-    'Last sign-in': 'آخر دخول', 'You': 'أنت', '✉ Email': '✉ إيميل', '✓ Active': '✓ نشط', '✕ Disabled': '✕ موقوف',
+    'Last sign-in': 'آخر دخول', 'You': 'أنت', '✉ Email': '✉ إيميل', '✉ Email · Telegram': '✉ إيميل · تيليجرام', '✓ Active': '✓ نشط', '✕ Disabled': '✕ موقوف',
     'Referral codes: when a customer enters a team member’s code at checkout, the order is credited to them. Orders a team member enters in the dashboard are credited to them too, and count toward their monthly target.': 'أكواد الإحالة: عندما يكتب العميل كود أحد أعضاء الفريق في صفحة الدفع، يُحسب الطلب له. والطلبات التي يسجّلها العضو في لوحة التحكم تُحسب له أيضًا وتدخل في هدفه الشهري.',
     'Used to sign in': 'يُستخدم لتسجيل الدخول', 'Optional, for sales reps (e.g. AHMED10)': 'اختياري، لموظفي المبيعات (مثل AHMED10)', 'At least 8 characters — share it with them privately': '8 أحرف على الأقل — أرسلها له بشكل خاص',
-    'Leave blank to keep the current one': 'اتركها فارغة للإبقاء على الحالية', 'Email me new orders and enquiries': 'أرسل لي الطلبات والاستفسارات الجديدة بالإيميل', 'Can sign in': 'يمكنه الدخول',
+    'Leave blank to keep the current one': 'اتركها فارغة للإبقاء على الحالية', 'Alert me about new orders (email and Telegram) and enquiries (email)': 'نبّهني بالطلبات الجديدة (إيميل وتيليجرام) والاستفسارات (إيميل)', 'Can sign in': 'يمكنه الدخول',
     'Add team member': 'إضافة عضو للفريق', 'Team member saved': 'تم حفظ عضو الفريق',
 
     // activity
@@ -517,7 +517,7 @@
     // backups, team
     [/^A full copy of the database \(orders, leads, products, team\) is saved automatically every day\. The last (\d+) days are kept\.$/, 'يتم حفظ نسخة كاملة من قاعدة البيانات (الطلبات والعملاء والمنتجات والفريق) تلقائيًا كل يوم. يتم الاحتفاظ بآخر $1 يومًا.'],
     [/^of (\d+) days$/, 'من $1 يومًا'], [/^Test sent to (.+) via (.+)$/, 'تم إرسال التجربة إلى $1 عبر $2'],
-    [/^Test sent to (.+) — but you are NOT subscribed to order alerts\. Edit your row and tick “Email me new orders”\.$/, 'تم إرسال التجربة إلى $1 — لكنك غير مشترك في تنبيهات الطلبات. عدّل بياناتك وفعّل "أرسل لي الطلبات الجديدة".'],
+    [/^Test sent to (.+) — but you are NOT subscribed to order alerts\. Edit your row and tick “Alert me about new orders”\.$/, 'تم إرسال التجربة إلى $1 — لكنك غير مشترك في تنبيهات الطلبات. عدّل بياناتك وفعّل "أرسل لي الطلبات الجديدة".'],
     [/^(owner|manager|sales|staff|telesales) — (.+)$/, function (m, r, i) { return D[r] + ' — ' + (D[i] || i); }, true],
     [/^Request failed \((\d+)\)$/, 'فشل الطلب ($1)'], [/^Bosta did not return a printable waybill\.(.*)$/, 'بوسطة لم ترسل بوليصة قابلة للطباعة.$1'],
     [/^Could not reach Bosta: (.+)$/, 'تعذّر الوصول لبوسطة: $1'], [/^This order already has a Bosta shipment \((.+)\)\.?$/, 'هذا الطلب له شحنة بوسطة بالفعل ($1).'],

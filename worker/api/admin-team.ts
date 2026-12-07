@@ -76,6 +76,36 @@ export function registerTeam(H: Record<string, Handler>): void {
     if (code) await bostaApplyState(s, phpInt(o!.id), code, String(d.state?.exception?.reason ?? d.exceptionReason ?? ''));
     return { state: code, label: bostaStateLabel(code) };
   };
+  // A shipment made straight on Bosta's website: attach its tracking number to the order, so the order follows it
+  // (state now, then the 2-hourly sync and "Sync Bosta" keep it moving to Shipped / Delivered / Returned).
+  H.bosta_link = async ({ s, body }) => {
+    const u = await requirePerm(s, 'orders');
+    const b = await body();
+    const o = await first(s, 'SELECT id, phone, tracking_number, rep_id, status FROM orders WHERE id = ?', phpInt(b.id ?? 0));
+    if (!o || !accessible(u, o)) fail('Order not found.', 404);
+    if (o!.tracking_number) fail('This order already has Bosta shipment ' + o!.tracking_number + '.');
+    const tracking = phpStr(b.tracking ?? '').replace(/\D/g, '');
+    if (tracking.length < 5 || tracking.length > 20) fail('Type the Bosta tracking number (digits only).');
+    const other = await first(s, 'SELECT id FROM orders WHERE tracking_number = ?', tracking);
+    if (other) fail('Tracking number ' + tracking + ' is already on ' + orderNumber(phpInt(other.id)) + '.');
+    let d: Row;
+    try { d = await bostaView(s, tracking); }
+    catch (e) { if (bostaGone(e)) fail('Bosta has no shipment ' + tracking + '. Check the number.', 404); throw e; }
+    // A different customer's phone on the shipment usually means a typo: say so, and link only when confirmed.
+    const theirs = phpStr(d.receiver?.phone ?? ''), ours = phpStr(o!.phone ?? '');
+    const last9 = (p: string) => p.replace(/\D/g, '').slice(-9);
+    if (!b.force && theirs !== '' && ours !== '' && last9(theirs) !== last9(ours)) {
+      return { confirm: 'Shipment ' + tracking + ' is for ' + theirs + ', but this order’s phone is ' + ours + '. Link it anyway?' };
+    }
+    const code = phpInt(d.state?.code ?? 10);
+    const cod = d.cod !== undefined && d.cod !== null ? phpFloat(d.cod) : null;
+    await s.db.prepare("UPDATE orders SET bosta_id = ?, tracking_number = ?, bosta_state = NULL, bosta_cod = ?, bosta_updated_at = datetime('now') WHERE id = ?")
+      .bind(phpStr(d._id ?? ''), tracking, cod, phpInt(o!.id)).run();
+    if (o!.status === 'Pending') await setOrderStatus(s, phpInt(o!.id), 'Confirmed');
+    await bostaApplyState(s, phpInt(o!.id), code, phpStr(d.state?.exception?.reason ?? d.exceptionReason ?? ''));
+    await logActivity(s, u, 'Bosta shipment linked', orderNumber(phpInt(o!.id)) + ' · ' + tracking);
+    return { ok: true, state: code, label: bostaStateLabel(code) };
+  };
   H.bosta_sync = async ({ s }) => {
     await requirePerm(s, 'orders');
     const [checked, changed] = await bostaSyncOpen(s, 100);
@@ -253,7 +283,7 @@ export function registerTeam(H: Record<string, Handler>): void {
     await requirePerm(s, 'dashboard');
     const u = (await currentUser(s))!;
     const owner = hasPerm(u, 'team');
-    const cols = owner ? `id, name, email, phone, role, ref_code, active, notify, created_at, last_login,
+    const cols = owner ? `id, name, email, phone, role, ref_code, active, notify, (tg_chat_id IS NOT NULL) AS tg, created_at, last_login,
       (SELECT COUNT(*) FROM user_devices d WHERE d.user_id = users.id AND d.revoked = 0) AS devices,
       (SELECT label FROM user_devices d WHERE d.user_id = users.id ORDER BY d.last_seen DESC LIMIT 1) AS last_device` : 'id, name, role';
     return { team: await all(s, `SELECT ${cols} FROM users ORDER BY active DESC, name`) };
