@@ -383,6 +383,11 @@ details.ship-more[open] > summary::before{content:'▾ '}
 
 /* ---------- WhatsApp inbox: chat list | conversation | customer card ---------- */
 .side a.nav .nav-badge{margin-inline-start:auto;background:#1F9D55;color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:1px 7px}
+.side a.nav .nav-badge.ord{background:var(--accent)}
+/* Orders: new since the last visit, and the Pending count on its tab */
+tr.o-new td{background:var(--accent-soft)}
+.o-newtag{margin-inline-start:6px;font-size:10px;padding:1px 7px;vertical-align:middle}
+.seg .seg-n.hot{background:var(--warn-soft);color:var(--warn)}
 body.in-inbox .main{padding:0;max-width:none;height:100vh;overflow:hidden}
 .wa{display:grid;grid-template-columns:clamp(340px,27vw,400px) 1fr;height:100%;background:var(--surface)}
 .wa-list{display:flex;flex-direction:column;border-inline-end:1px solid var(--line);min-height:0;background:var(--surface)}
@@ -603,6 +608,8 @@ body.in-inbox .main{padding:0;max-width:none;height:100vh;overflow:hidden}
 .msg-warn{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 14px;font-size:13.5px}
 .banner-link{display:block;background:var(--accent-soft);border-radius:12px;padding:12px 16px;margin:0 0 16px;text-decoration:none;color:var(--ink)}
 .banner-link span{color:var(--ink-2)}
+.banner-link.fresh{background:var(--line-2)}
+.banner-link.fresh .btn{margin-inline-start:6px}
 
 /* Partner brands → Seller requests */
 .seller-card{display:flex;flex-direction:column;gap:12px}

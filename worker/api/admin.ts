@@ -152,7 +152,14 @@ H.dashboard = async ({ s, q }) => {
     const tomorrow = addDays(today, 1);
     days = dayDiff(startDay, endDay < tomorrow ? endDay : tomorrow);
   }
-  const fromUtc = utcStamp(cairoMidnight(startDay)), toUtc = utcStamp(cairoMidnight(endDay));
+  let fromUtc = utcStamp(cairoMidnight(startDay));
+  const toUtc = utcStamp(cairoMidnight(endDay));
+  // The owner's fresh start (Dashboard → "Count from"): every number here counts only orders, leads and quotes
+  // from that moment on. Older records stay in Orders, Leads and the monthly reports; they're just not counted here.
+  const freshRow = await first(s, "SELECT value FROM kv WHERE key = 'dash.start'");
+  const fresh = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(freshRow?.value ?? '')) ? String(freshRow!.value) : '';
+  if (fresh > fromUtc) fromUtc = fresh;
+  const since = (col: string) => (fresh ? ' AND ' + col + " >= '" + fresh + "'" : '');
   const own = hasPerm(u, 'own_orders');
   const money = revenue || own;
   const scope = own ? ' AND rep_id = ' + phpInt(u.id) : '';
@@ -165,30 +172,30 @@ H.dashboard = async ({ s, q }) => {
   const P = {
     k: go(first(s, `SELECT COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
     byDay: go(all(s, `SELECT created_at, total FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
-    status: go(all(s, 'SELECT status, COUNT(*) n FROM orders WHERE 1' + scope + ' GROUP BY status')),
+    status: go(all(s, 'SELECT status, COUNT(*) n FROM orders WHERE 1' + scope + since('created_at') + ' GROUP BY status')),
     items: go(all(s, `SELECT items FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope}`, fromUtc, toUtc)),
     sources: go(all(s, `SELECT COALESCE(source, 'Website') AS source, COUNT(*) n, COALESCE(SUM(total),0) revenue FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?${scope} GROUP BY 1 ORDER BY revenue DESC`, fromUtc, toUtc)),
     low: !own && !ordersOnly ? go(all(s, "SELECT id, name, stock, variants FROM products WHERE status = 'Active' AND cat != 'services'")) : null,
-    recent: go(all(s, "SELECT o.*, u.name AS rep_name FROM orders o LEFT JOIN users u ON u.id = o.rep_id WHERE o.status != 'Awaiting payment'" + scope.replace('rep_id', 'o.rep_id') + ' ORDER BY o.id DESC LIMIT 6')
+    recent: go(all(s, "SELECT o.*, u.name AS rep_name FROM orders o LEFT JOIN users u ON u.id = o.rep_id WHERE o.status != 'Awaiting payment'" + scope.replace('rep_id', 'o.rep_id') + since('o.created_at') + ' ORDER BY o.id DESC LIMIT 6')
       .then((rows) => Promise.all(rows.map((o) => orderOut(s, o))))),
     follow: hasPerm(u, 'leads') ? go(all(s, `SELECT l.id, l.name, l.contact, l.cat, l.notes, l.status, l.follow_up, u.name AS assigned_name FROM leads l LEFT JOIN users u ON u.id = l.assigned_to
-      WHERE l.follow_up IS NOT NULL AND l.follow_up <= ? AND l.status NOT IN ('Won','Lost')` + (own ? ' AND (l.assigned_to = ' + phpInt(u.id) + ' OR l.assigned_to IS NULL)' : '') + `
+      WHERE l.follow_up IS NOT NULL AND l.follow_up <= ? AND l.status NOT IN ('Won','Lost')` + since('l.created_at') + (own ? ' AND (l.assigned_to = ' + phpInt(u.id) + ' OR l.assigned_to IS NULL)' : '') + `
       ORDER BY l.follow_up, l.id LIMIT 12`, today)) : null,
     backup: hasPerm(u, 'backups') ? go(backupList(s)) : null,
-    oq: hasPerm(u, 'sell') && !ordersOnly ? go(first(s, "SELECT COUNT(*) n, COALESCE(SUM(total), 0) v FROM quotes WHERE status IN ('Draft','Sent') AND (valid_until IS NULL OR valid_until >= ?)" + scope.replace('rep_id', 'quotes.rep_id'), today)) : null,
+    oq: hasPerm(u, 'sell') && !ordersOnly ? go(first(s, "SELECT COUNT(*) n, COALESCE(SUM(total), 0) v FROM quotes WHERE status IN ('Draft','Sent') AND (valid_until IS NULL OR valid_until >= ?)" + scope.replace('rep_id', 'quotes.rep_id') + since('created_at'), today)) : null,
     collect: go(first(s, `SELECT COALESCE(SUM(MAX(o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id), 0)), 0) due,
       SUM(CASE WHEN o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id) > 0.5 THEN 1 ELSE 0 END) n
-      FROM orders o WHERE o.status NOT IN ('Cancelled','Returned','Awaiting payment')` + scope.replace('rep_id', 'o.rep_id'))),
+      FROM orders o WHERE o.status NOT IN ('Cancelled','Returned','Awaiting payment')` + scope.replace('rep_id', 'o.rep_id') + since('o.created_at'))),
     costs: revenue ? go(all(s, 'SELECT id, cost FROM products')) : null,
     profitOrders: revenue ? go(all(s, `SELECT items, discount FROM orders WHERE ${valid} AND created_at >= ? AND created_at < ?`, fromUtc, toUtc)) : null,
     leadSources: hasPerm(u, 'leads') ? go(all(s, `SELECT CASE WHEN source LIKE 'Order %' THEN 'Orders (customers)' WHEN source LIKE 'Shop%' THEN 'Quote form' WHEN source = '' THEN 'Other' ELSE source END AS src,
       COUNT(*) n, SUM(status = 'Won') won FROM leads WHERE created_at >= ? AND created_at < ? GROUP BY src ORDER BY n DESC`, fromUtc, toUtc)) : null,
     perf: go(teamPerformance(s, month, own ? phpInt(u.id) : null)),
     comm: own ? go(teamCommissions(s, month)) : null,
-    spent: revenue ? go(expensesSince(s, startDay, lastDayIncl)) : null,
+    spent: revenue ? go(expensesSince(s, fresh && cairoDay(parseUtc(fresh)) > startDay ? cairoDay(parseUtc(fresh)) : startDay, lastDayIncl)) : null,
     devices: hasPerm(u, 'team') ? go(all(s, `SELECT l.at, l.city, l.isp, l.user_id, u.name, d.label FROM user_logins l JOIN users u ON u.id = l.user_id LEFT JOIN user_devices d ON d.id = l.device_id
       WHERE l.new_device = 1 AND l.at >= datetime('now', '-7 days') ORDER BY l.id DESC LIMIT 8`)) : null,
-    counts: go(s.db.batch([s.db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'New'"), s.db.prepare("SELECT COUNT(*) AS n FROM products WHERE status = 'Active'")])),
+    counts: go(s.db.batch([s.db.prepare("SELECT COUNT(*) AS n FROM leads WHERE status = 'New'" + since('created_at')), s.db.prepare("SELECT COUNT(*) AS n FROM products WHERE status = 'Active'")])),
   };
   const k = (await P.k)!;
   const byDay = new Map<string, Row>();
@@ -273,6 +280,7 @@ H.dashboard = async ({ s, q }) => {
     days, period, from: startDay, to: lastDayIncl < today ? lastDayIncl : today,
     reportReady: revenue && cairoDayOfMonth() <= 7 ? addMonths(cairoMonth(), -1) : null,
     own, money, spent, newDevices, followUps, lastBackup,
+    freshStart: fresh ? cairoDay(parseUtc(fresh)) : null, canReset: hasPerm(u, 'team'),
     toCollect: money ? { amount: round(num(collect.due)), orders: phpInt(collect.n) } : null, profit, leadSources,
     openQuotes, myCommission,
     kpi: {
@@ -290,6 +298,21 @@ H.dashboard = async ({ s, q }) => {
 // Backups: Cloudflare D1 keeps every change for 30 days (Time Travel), so there are no backup files to list.
 
 // ---------- targets & commissions ----------
+// The owner sets (or clears) the dashboard's fresh start: a Cairo day, counted from its midnight. Nothing is deleted.
+H.dash_start = async ({ s, body }) => {
+  const u = await requirePerm(s, 'team');
+  let day = String((await body()).day ?? '');
+  if (day === 'today') day = cairoDay();
+  if (day === '') {
+    await s.db.prepare("DELETE FROM kv WHERE key = 'dash.start'").run();
+    await logActivity(s, u, 'Dashboard counts everything again');
+    return { ok: true, freshStart: null };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || day > cairoDay()) fail('Choose today or an earlier day.');
+  await s.db.prepare("INSERT INTO kv (key, value) VALUES ('dash.start', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(utcStamp(cairoMidnight(day))).run();
+  await logActivity(s, u, 'Dashboard counts from', day);
+  return { ok: true, freshStart: day };
+};
 H.targets = async ({ s, q }) => { await requirePerm(s, 'targets'); return teamPerformance(s, q.get('month') ?? ''); };
 H.targets_save = async ({ s, body }) => {
   const u = await requirePerm(s, 'targets');
