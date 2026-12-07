@@ -20,11 +20,6 @@ export const SEED_PRODUCTS = [
   { id: 'plan1', sku: 'SRV-START', name: 'Starter Lead Generation Plan', cat: 'services', vendor: 'Where To Spot', price: 299, cost: 0, stock: 999, discountPct: 0, label: '', status: 'Active', period: 'month', sub: '20–40 leads / month · billed monthly', desc: 'For small businesses starting with lead generation: targeted ad campaign setup, a lead capture page and monthly optimization.', features: ['20–40 leads per month (estimate)', 'Targeted ad campaign setup', 'Lead capture page', 'Monthly optimization & report'], placeholder: 'Starter plan' },
   { id: 'plan2', sku: 'SRV-GROW', name: 'Growth Lead Generation Plan', cat: 'services', vendor: 'Where To Spot', price: 699, cost: 0, stock: 999, discountPct: 0, label: 'Most popular', status: 'Active', period: 'month', sub: '50–120 leads / month · billed monthly', desc: 'For businesses ready to generate consistent leads every month: high-converting funnel, ads management, weekly optimization and conversion tracking.', features: ['Everything in Starter', '50–120 leads per month (estimate)', 'High-converting funnel', 'Ads management', 'Weekly optimization', 'Conversion tracking'], placeholder: 'Growth plan' },
   { id: 'plan3', sku: 'SRV-SCALE', name: 'Scale Lead Generation Plan', cat: 'services', vendor: 'Where To Spot', price: 1499, cost: 0, stock: 999, discountPct: 0, label: '', status: 'Active', period: 'month', sub: '150+ leads / month · billed monthly', desc: 'For businesses ready to scale: advanced funnel system, automation & CRM setup, daily optimization and strategy calls.', features: ['Everything in Growth', '150+ leads per month (estimate)', 'Advanced funnel system', 'Automation & CRM setup', 'Daily optimization', 'Strategy calls'], placeholder: 'Scale plan' },
-  { id: 'nfc1', sku: 'NFC-GRB1', name: 'Google Review NFC Card — Black', cat: 'nfc', vendor: 'Grevo.io', price: 200, cost: 90, stock: 40, discountPct: 0, label: '3+1 Free', status: 'Active', sub: 'Tap-to-review NFC card, no app needed', desc: 'A tap-enabled NFC card that opens your Google review page instantly \u2014 customers just tap their phone, no app or typing needed. Buy 3, get 1 free. Also available in white.', placeholder: 'black NFC google review card photo' },
-  { id: 'nfc2', sku: 'NFC-GRW1', name: 'Google Review NFC Card — White', cat: 'nfc', vendor: 'Grevo.io', price: 300, cost: 90, stock: 40, discountPct: 33.34, label: '3+1 Free', status: 'Active', sub: 'Tap-to-review NFC card, no app needed', desc: 'A tap-enabled NFC card that opens your Google review page instantly \u2014 customers just tap their phone, no app or typing needed. Buy 3, get 1 free. Also available in black.', placeholder: 'white NFC google review card photo' },
-  { id: 'nfc3', sku: 'NFC-GRK1', name: 'Google Review NFC Keychain', cat: 'nfc', vendor: 'Grevo.io', price: 250, cost: 75, stock: 40, discountPct: 0, label: '', status: 'Active', sub: 'Tap-to-review NFC keychain, no app needed', desc: 'A tap-enabled NFC keychain that opens your Google review page instantly \u2014 customers just tap their phone, no app or typing needed.', placeholder: 'black NFC google review keychain photo' },
-  { id: 'nfc4', sku: 'NFC-DSL1', name: 'Display Stand NFC + QR Code — 12×18cm', cat: 'nfc', vendor: 'Grevo.io', price: 340, cost: 130, stock: 30, discountPct: 0, label: '', status: 'Active', sub: 'Countertop stand, tap or scan for reviews', desc: 'A freestanding countertop display with NFC tap and QR scan, sending customers straight to your Google review page. Also available in 10×15cm.', placeholder: 'orange and black NFC QR display stand photo, 12x18cm' },
-  { id: 'nfc5', sku: 'NFC-DSS1', name: 'Display Stand NFC + QR Code — 10×15cm', cat: 'nfc', vendor: 'Grevo.io', price: 299, cost: 115, stock: 30, discountPct: 0, label: '', status: 'Active', sub: 'Countertop stand, tap or scan for reviews', desc: 'A freestanding countertop display with NFC tap and QR scan, sending customers straight to your Google review page. Also available in 12×18cm.', placeholder: 'orange and black NFC QR display stand photo, 10x15cm' }
 ];
 
 const DAY = 86400000;
@@ -53,11 +48,6 @@ export const SEED_ORDERS = [
 
 export function photoId(id, n) { return 'prod-photo-' + id + '-' + n; }
 export const PRODUCT_IMAGES = {
-  nfc1: ['images/nfc-review-black-lifestyle.png', 'images/nfc-review-black-stack.png'],
-  nfc2: ['images/nfc-review-white-stack.png'],
-  nfc3: ['images/keychain-google-review-lifestyle.png', 'images/keychain-google-review-white.png'],
-  nfc4: ['images/nfc-display-stand.png'],
-  nfc5: ['images/nfc-display-stand.png'],
   co4: ['images/faceshop-tangerine-vitac-serum.png'],
   co5: ['images/roundlab-birch-juice-cleanser.png'],
   co6: ['images/faceshop-rice-water-eye-cream.png'],
@@ -498,14 +488,14 @@ export const FOR_PAGES = {
   business: {
     door: 'For your business', doorLine: 'Google reviews, payments & printed stands', img: 'images/doors/business.jpg',
     eyebrow: 'For businesses', title: 'Get more reviews, followers and payments',
-    lead: 'NFC & QR stands and cards for Google reviews, social media and InstaPay, printed with your design — plus custom acrylic stands, coasters and monthly marketing plans.',
-    cats: ['nfc', 'stands'], first: ['nfc-qr-stand', 'acr-qr-coaster', 'acr-a-stand-8x10', 'nfc1'], plans: true,
+    lead: 'QR stands and coasters for Google reviews, social media and InstaPay, printed with your design — plus custom acrylic stands and monthly marketing plans.',
+    cats: ['stands'], first: ['acr-qr-coaster', 'acr-a-stand-8x10'], plans: true,
   },
   cafes: {
     door: 'For cafés & restaurants', doorLine: 'Review stands, QR menus & coffee supply', img: 'images/doors/cafes.jpg',
     eyebrow: 'For cafés & restaurants', title: 'Everything your café needs to grow',
     lead: 'Google review stands, QR menu coasters and table numbers printed with your logo — and specialty coffee from Cairo Roast, wholesale or under your own label.',
-    cats: ['nfc', 'stands', 'coffee'], first: ['acr-a-stand-8x10', 'acr-qr-coaster', 'nfc-qr-stand'], wholesale: true,
+    cats: ['stands', 'coffee'], first: ['acr-a-stand-8x10', 'acr-qr-coaster'], wholesale: true,
   },
   coffee: {
     door: 'Specialty coffee', doorLine: 'Fresh beans from our roasting partners', img: 'images/doors/coffee.jpg',

@@ -1,7 +1,7 @@
 {
   "name": "Where To Spot",
   "short_name": "Where To Spot",
-  "description": "NFC review cards and stands, skincare and marketing plans for Egyptian businesses. Prices in EGP.",
+  "description": "Google review QR stands, acrylic stands, coffee, skincare and marketing plans for Egyptian businesses. Prices in EGP.",
   "id": "/",
   "start_url": "/index.html?source=app",
   "scope": "/",
