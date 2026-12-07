@@ -137,6 +137,34 @@ async function linkQuoteLead(s: Shop, quoteId: number): Promise<void> {
   await s.db.prepare('UPDATE quotes SET lead_id = ? WHERE id = ?').bind(leadId, quoteId).run();
 }
 
+// "New orders" for each team member: the highest order they had when they last opened the Orders page
+// (kv orders.seen.<user id>). The first check starts at today's newest order, so nobody starts with old orders as new.
+const NEW_ORDER = "o.status NOT IN ('Awaiting payment', 'Cancelled')";
+const ownScope = (u: Row) => (hasPerm(u, 'own_orders') ? ' AND o.rep_id = ' + phpInt(u.id) : '');
+async function setOrdersSeen(s: Shop, u: Row, id: number): Promise<void> {
+  await s.db.prepare('INSERT INTO kv (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').bind('orders.seen.' + phpInt(u.id), String(id)).run();
+}
+async function ordersSeen(s: Shop, u: Row): Promise<number> {
+  const r = await first(s, 'SELECT value FROM kv WHERE key = ?', 'orders.seen.' + phpInt(u.id));
+  if (r) return phpInt(r.value);
+  const top = phpInt((await first(s, 'SELECT COALESCE(MAX(id), 0) AS n FROM orders'))?.n);
+  await setOrdersSeen(s, u, top);
+  return top;
+}
+
+// For the dashboard's badge and "new order" sound: how many new since they last looked, the newest one, and how many are Pending.
+export async function ordersWatch(s: Shop, u: Row): Promise<Row> {
+  const seen = await ordersSeen(s, u), scope = ownScope(u);
+  const [a, b] = await s.db.batch([
+    s.db.prepare('SELECT COUNT(*) AS n, COALESCE(MAX(o.id), 0) AS last FROM orders o WHERE o.id > ? AND ' + NEW_ORDER + scope).bind(seen),
+    s.db.prepare("SELECT COUNT(*) AS n FROM orders o WHERE o.status = 'Pending'" + scope),
+  ]);
+  const r = a.results[0] as Row, last = phpInt(r.last);
+  const o = last ? await first(s, 'SELECT customer, total FROM orders WHERE id = ?', last) : null;
+  return { new: phpInt(r.n), pending: phpInt((b.results[0] as Row).n), last,
+    lastOrder: o ? { number: orderNumber(last), customer: String(o.customer ?? ''), total: num(o.total) } : null };
+}
+
 export function registerOrders(H: Record<string, Handler>, orderOut: (s: Shop, o: Row) => Promise<Row>): void {
   H.orders = async ({ s, q }) => {
     await requirePerm(s, 'orders');
@@ -153,7 +181,13 @@ export function registerOrders(H: Record<string, Handler>, orderOut: (s: Shop, o
     const rows: Row[] = [];
     for (const o of await all(s, sql, ...args)) rows.push(await orderOut(s, o));
     if (q.get('format') === 'csv') return csvOut('orders.csv', rows);
-    return { orders: rows };
+    // Opening Orders counts as seeing them: the badge clears, and orders newer than the last visit are marked New.
+    const newSince = await ordersSeen(s, u);
+    const top = phpInt((await first(s, 'SELECT COALESCE(MAX(id), 0) AS n FROM orders'))?.n);
+    if (top > newSince) await setOrdersSeen(s, u, top);
+    const counts: Row = {};
+    for (const r of await all(s, 'SELECT o.status, COUNT(*) AS n FROM orders o WHERE 1 = 1' + ownScope(u) + ' GROUP BY o.status')) counts[String(r.status)] = phpInt(r.n);
+    return { orders: rows, newSince, counts };
   };
   H.order_update = async ({ s, body }) => {
     const u = await requirePerm(s, 'orders');

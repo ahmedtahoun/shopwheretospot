@@ -383,6 +383,11 @@ details.ship-more[open] > summary::before{content:'▾ '}
 
 /* ---------- WhatsApp inbox: chat list | conversation | customer card ---------- */
 .side a.nav .nav-badge{margin-inline-start:auto;background:#1F9D55;color:#fff;border-radius:999px;font-size:11px;font-weight:700;padding:1px 7px}
+.side a.nav .nav-badge.ord{background:var(--accent)}
+/* Orders: new since the last visit, and the Pending count on its tab */
+tr.o-new td{background:var(--accent-soft)}
+.o-newtag{margin-inline-start:6px;font-size:10px;padding:1px 7px;vertical-align:middle}
+.seg .seg-n.hot{background:var(--warn-soft);color:var(--warn)}
 body.in-inbox .main{padding:0;max-width:none;height:100vh;overflow:hidden}
 .wa{display:grid;grid-template-columns:clamp(340px,27vw,400px) 1fr;height:100%;background:var(--surface)}
 .wa-list{display:flex;flex-direction:column;border-inline-end:1px solid var(--line);min-height:0;background:var(--surface)}

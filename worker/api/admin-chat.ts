@@ -3,11 +3,11 @@
 import { round, phpTrim, mbLen, numberFormat, phpStr } from '../lib/php';
 import { type Row } from '../lib/catalog';
 import { type Shop, strIn, logActivity, orderNumber, orderPaid, phoneKey, touchLead, today, nowUnix } from '../lib/shop';
-import { fail, requirePerm, LEAD_STATUSES } from '../lib/team';
+import { fail, requirePerm, hasPerm, LEAD_STATUSES } from '../lib/team';
 import { parseUtc, utcStamp } from '../lib/time';
 import { paymobMethods, payLinkUrl } from '../lib/paymob';
 import { priceText } from '../lib/seo';
-import { quoteNumber } from './admin-orders';
+import { quoteNumber, ordersWatch } from './admin-orders';
 import {
   waCfg, waReady, waSetting, waSetSetting, waLocalPhone, waIdFromPhone, chatByWaId, waAssign, waWindowOpen, waSendText, waSendReaction, waSendFile, waTargetWamid,
   waProductBrief, waSendProduct, waMarkRead, waTemplateOptions, waSendTemplate, waTemplateStatus, waTemplatesSubmit, waLiveStatus, waStorageBytes, waCleanup, waGraph,
@@ -171,6 +171,22 @@ export function registerChat(H: Record<string, Handler>): void {
   };
 
   // Small and frequent: the unread badge and new-message sound on every page.
+  // The dashboard's one check every few seconds, on every page: unread chats (if they handle chats) and new orders
+  // (if they handle orders). One request instead of two keeps the free plan's request count down.
+  H.watch = async ({ s, q }) => {
+    const u = await requirePerm(s, 'dashboard');
+    const out: Row = {};
+    if (hasPerm(u, 'whatsapp')) Object.assign(out, await H.wa_unread({ s, q } as A) as Row);
+    if (hasPerm(u, 'orders')) out.orders = await ordersWatch(s, u);
+    return out;
+  };
+  // Chats → "Mark all read": clears the chats behind this person's unread badge (theirs and unassigned),
+  // never a chat someone else on the team has.
+  H.wa_read_all = async ({ s }) => {
+    const u = await requirePerm(s, 'whatsapp');
+    const r = await s.db.prepare("UPDATE wa_chats SET unread = 0 WHERE unread > 0 AND status = 'open' AND (assigned_to = ? OR assigned_to IS NULL)").bind(int(u.id)).run();
+    return { cleared: int(r.meta.changes) };
+  };
   H.wa_unread = async ({ s, q }) => {
     const u = await requirePerm(s, 'whatsapp');
     const [n, last] = await s.db.batch([

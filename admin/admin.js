@@ -196,7 +196,8 @@
       '<div class="brand"><span class="logo"><img src="../images/logo.png?v=3" alt=""></span><span><b>Where To Spot</b><small>Team workspace</small></span></div>' +
       (can('orders_only') ? '' : '<button class="searchbtn" id="searchBtn">' + icon('search') + '<span>Search</span><kbd>/</kbd></button>') +
       '<div class="nav-label">Workspace</div>' +
-      nav.map(([k, label, ic]) => '<a class="nav' + (S.route === k ? ' on' : '') + '" href="#' + k + '">' + icon(ic) + '<span>' + label + '</span>' + (k === 'inbox' ? '<span class="nav-badge" id="waBadge"' + (S.waUnread ? '' : ' hidden') + '>' + (S.waUnread || '') + '</span>' : '') + '</a>').join('') +
+      nav.map(([k, label, ic]) => '<a class="nav' + (S.route === k ? ' on' : '') + '" href="#' + k + '">' + icon(ic) + '<span>' + label + '</span>' + (k === 'inbox' ? '<span class="nav-badge" id="waBadge"' + (S.waUnread ? '' : ' hidden') + '>' + (S.waUnread || '') + '</span>' : '') +
+        (k === 'orders' ? '<span class="nav-badge ord" id="ordBadge" title="New orders since you last opened Orders"' + (S.ordNew ? '' : ' hidden') + '>' + (S.ordNew || '') + '</span>' : '') + '</a>').join('') +
       '<div class="nav-label">Shop</div>' +
       '<a class="nav" href="../index.html" target="_blank" rel="noopener">' + icon('external') + '<span>View shop</span></a>' +
       (isStandalone() ? '' : '<button class="nav" id="installBtn"' + (installEvt || isIOS() ? '' : ' hidden') + '>' + icon('download') + '<span>Install the app</span></button>') +
@@ -494,6 +495,7 @@
     const [d, bosta] = await Promise.all([api('orders', { query: '&status=' + encodeURIComponent(status) + '&q=' + encodeURIComponent(q) + (S.orderDue ? '&due=1' : '') }), bostaInfo()]);
     S.orders = d.orders;
     S.sel = new Set();
+    S.ordNew = 0; setBadges(); if (waWatch.lastOrder != null) waWatch.lastOrder = 0;
     if (S.orderView === 'board') return pageBoard(d.orders, bosta);
     const tabs = [''].concat(S.meta.orderStatuses);
     const due = !!S.orderDue;
@@ -505,7 +507,7 @@
       '<div class="seg" id="view"><button data-v="list" class="' + (S.orderView !== 'board' ? 'on' : '') + '">List</button><button data-v="board" class="' + (S.orderView === 'board' ? 'on' : '') + '">Production board</button></div>' +
       (S.bosta && S.bosta.enabled ? '<button class="btn" id="bSync" title="Ask Bosta for the latest state of every open shipment">↻ Sync Bosta</button>' : '') +
       '<a class="btn" href="' + API + '?action=orders&format=csv&status=' + encodeURIComponent(status) + '">Export CSV</a>' + (can('sell') ? '<button class="btn primary" id="newOrder">+ New order</button>' : '')) +
-      '<div class="row" style="margin-bottom:14px"><div class="seg" id="tabs">' + tabs.map((t) => '<button data-s="' + t + '" class="' + (t === status && !due ? 'on' : '') + '">' + (t || 'All') + '</button>').join('') + '</div>' +
+      '<div class="row" style="margin-bottom:14px"><div class="seg" id="tabs">' + tabs.map((t) => { const n = t && !['Delivered', 'Cancelled', 'Returned'].includes(t) ? (d.counts || {})[t] || 0 : 0; return '<button data-s="' + t + '" class="' + (t === status && !due ? 'on' : '') + '"><span>' + (t || 'All') + '</span>' + (n ? ' <span class="seg-n' + (t === 'Pending' ? ' hot' : '') + '">' + n + '</span>' : '') + '</button>'; }).join('') + '</div>' +
       '<span class="spacer"></span><input type="search" id="q" placeholder="Search name, phone, email or WTS-…" value="' + esc(q) + '" style="max-width:300px"></div>' +
       (due ? '<div class="row card" style="margin-bottom:14px;padding:12px 16px;gap:10px;flex-wrap:wrap"><b>💰 <span>To collect</span> · ' + egp(dueSum) + '</b>' +
         '<span class="small muted">Orders not delivered yet with money still unpaid. Already delivered and paid? Select them and press “Delivered & paid”. Orders still with Bosta update by themselves.</span>' +
@@ -516,8 +518,8 @@
         (can('team') ? '<button class="btn sm danger" id="bulkDel" title="Delete test or mistaken orders for good">Delete</button>' : '') + '</div>' : '') +
       (d.orders.length ? '<div class="table-wrap"><table class="otable"><thead><tr>' + (selectable ? '<th style="width:34px"><input type="checkbox" id="selAll" aria-label="Select all"></th>' : '') +
         '<th>Order</th><th>Customer</th><th>Items</th><th>Status</th>' + (bosta.enabled ? '<th>Bosta</th>' : '') + '<th>Date</th><th class="num">Total</th></tr></thead><tbody>' +
-        d.orders.map((o, i) => '<tr class="click" data-i="' + i + '">' + (selectable ? '<td class="o-sel" data-nosel><input type="checkbox" class="sel" data-id="' + o.id + '" aria-label="Select ' + esc(o.number) + '"></td>' : '') +
-          '<td class="o-num"><b>' + esc(o.number) + '</b></td><td class="o-cust"><b class="o-name">' + esc(o.customer) + '</b><div class="small muted o-phone">' + esc(o.phone) + '</div><div class="small muted">' + esc([o.district, o.city].filter(Boolean).join(', ')) + '</div></td>' +
+        d.orders.map((o, i) => '<tr class="click' + (o.id > (d.newSince || Infinity) ? ' o-new' : '') + '" data-i="' + i + '">' + (selectable ? '<td class="o-sel" data-nosel><input type="checkbox" class="sel" data-id="' + o.id + '" aria-label="Select ' + esc(o.number) + '"></td>' : '') +
+          '<td class="o-num"><b>' + esc(o.number) + '</b>' + (o.id > (d.newSince || Infinity) ? '<span class="pill accent o-newtag">New</span>' : '') + '</td><td class="o-cust"><b class="o-name">' + esc(o.customer) + '</b><div class="small muted o-phone">' + esc(o.phone) + '</div><div class="small muted">' + esc([o.district, o.city].filter(Boolean).join(', ')) + '</div></td>' +
           '<td class="small o-items">' + o.items.map(itemHtml).join('') + (o.prepNotes ? '<div class="o-note" title="Order notes">📝 ' + esc(o.prepNotes) + '</div>' : '') + '</td><td class="o-st" data-nosel>' + statusPick(o) + '<div class="small muted">' + esc(o.source) + (o.rep ? ' · ' + esc(o.rep) : '') + '</div></td>' +
           (bosta.enabled ? '<td class="o-bosta">' + bostaPill(o) + '</td>' : '') +
           '<td class="small muted o-date">' + dateTime(o.createdAt) + '</td><td class="num o-tot"><b>' + egp(o.total) + '</b>' + payState(o) + '</td></tr>').join('') +
@@ -1741,24 +1743,44 @@
   };
   const smLogo = (ch, cls) => SM_LOGO[ch] ? '<span class="sm-logo' + (cls ? ' ' + cls : '') + '" title="' + SM_NAME[ch] + '">' + SM_LOGO[ch] + '</span>' : '';
 
-  // Unread badge + a sound (and a notification, if allowed) when a new customer message arrives — on every page.
+  // Every page: unread chats and new orders, in one check. The badges, the tab title (and the installed app's icon)
+  // show the counts; a new customer message or a new order beeps and shows a notification, if allowed.
+  function setBadges() {
+    const b = $('#waBadge'); if (b) { b.textContent = S.waUnread || ''; b.hidden = !S.waUnread; }
+    const ob = $('#ordBadge'); if (ob) { ob.textContent = S.ordNew || ''; ob.hidden = !S.ordNew; }
+    const total = (S.waUnread || 0) + (S.ordNew || 0);
+    document.title = (total ? '(' + total + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
+    try { if (navigator.setAppBadge) total ? navigator.setAppBadge(total) : navigator.clearAppBadge(); } catch (e) { /* not installed */ }
+  }
+  const notify = (title, body) => { if (window.Notification && Notification.permission === 'granted') new Notification(title, { body, icon: '../images/logo.png?v=3' }); };
   function waWatch() {
-    if (!can('whatsapp') || waWatch.on) return;
+    if (!(can('whatsapp') || can('orders')) || waWatch.on) return;
     waWatch.on = true;
     const tick = async () => {
-      if (!S.user || !can('whatsapp')) { waWatch.on = false; return; }
+      if (!S.user || !(can('whatsapp') || can('orders'))) { waWatch.on = false; return; }
       try {
-        // vis: the dashboard is on screen, so the server skips the Telegram ping (it beeps here instead).
-        const d = await api('wa_unread', { query: document.visibilityState === 'visible' ? '&vis=1' : '' });
-        S.waUnread = d.unread;
-        const b = $('#waBadge'); if (b) { b.textContent = d.unread || ''; b.hidden = !d.unread; }
-        document.title = (d.unread ? '(' + d.unread + ') ' : '') + document.title.replace(/^\(\d+\) /, '');
-        if (waWatch.last != null && d.lastIn > waWatch.last) {
-          waBeep();
-          if (S.route !== 'inbox' && window.Notification && Notification.permission === 'granted') new Notification('New message', { body: 'Open Chats in the dashboard', icon: '../images/logo.png?v=3' });
-          if (S.route === 'inbox' && waInbox.refresh) waInbox.refresh();
+        // vis: the dashboard is on screen, so the server skips the Telegram ping for chats (it beeps here instead).
+        const d = await api('watch', { query: document.visibilityState === 'visible' ? '&vis=1' : '' });
+        if (d.unread != null) {
+          S.waUnread = d.unread;
+          if (waWatch.last != null && d.lastIn > waWatch.last) {
+            waBeep();
+            if (S.route !== 'inbox') notify('New message', 'Open Chats in the dashboard');
+            if (S.route === 'inbox' && waInbox.refresh) waInbox.refresh();
+          }
+          waWatch.last = d.lastIn;
         }
-        waWatch.last = d.lastIn;
+        if (d.orders) {
+          S.ordNew = d.orders.new; S.ordPending = d.orders.pending;
+          if (waWatch.lastOrder != null && d.orders.last > waWatch.lastOrder) {
+            waBeep(); setTimeout(waBeep, 260);
+            const o = d.orders.lastOrder;
+            notify('New order ' + (o ? o.number : ''), o ? egp(o.total) + ' · ' + o.customer : 'Open Orders in the dashboard');
+            if (S.route === 'orders') toast('🛒 New order ' + (o ? o.number : '') + ' — open Orders again to see it');
+          }
+          waWatch.lastOrder = d.orders.last;
+        }
+        setBadges();
       } catch (e) { /* offline for a moment */ }
       setTimeout(tick, S.route === 'inbox' ? 6000 : 20000);
     };
@@ -2043,10 +2065,16 @@
       $$('#waPgs button').forEach((b) => b.onclick = () => { st.pg = b.dataset.pg; loadList(); });
       $('#waMe').innerHTML = (!st.data.ready ? '<span class="pill warn" title="Settings → WhatsApp">Not connected</span> ' : '') +
         (me.agent ? '<label class="row small wa-away"><input type="checkbox" id="waAway"' + (me.away ? '' : ' checked') + '> <span>Taking chats</span></label>' : '') +
-        (window.Notification && Notification.permission === 'default' ? ' <button class="btn sm" id="waNotif" title="Get a notification for new messages">🔔</button>' : '') +
+        (window.Notification && Notification.permission === 'default' ? ' <button class="btn sm" id="waNotif" title="Get a notification for new messages and orders">🔔</button>' : '') +
+        (S.waUnread || c.mine.unread ? ' <button class="btn sm" id="waReadAll" title="Clear the unread count on your chats and unassigned chats">✓ <span>Mark all read</span></button>' : '') +
         ' <button class="btn sm" id="waTg" title="Telegram alerts">' + (me.telegram ? '✈️ ✓' : '✈️ <span>Telegram</span>') + '</button>';
       const aw = $('#waAway'); if (aw) aw.onchange = async () => { await api('wa_away', { method: 'POST', body: { away: !aw.checked } }); toast(aw.checked ? 'You’ll get new chats' : 'No new chats will be given to you'); };
       const nb = $('#waNotif'); if (nb) nb.onclick = () => Notification.requestPermission().then(() => renderTabs());
+      const ra = $('#waReadAll'); if (ra) ra.onclick = async () => {
+        ra.disabled = true;
+        try { const r = await api('wa_read_all', { method: 'POST', body: {} }); S.waUnread = 0; setBadges(); toast(r.cleared + ' chat' + (r.cleared === 1 ? '' : 's') + ' marked read'); loadList(); }
+        catch (e) { toast(e.message, true); ra.disabled = false; }
+      };
       $('#waTg').onclick = () => tgDrawer(() => loadList());
     };
     const renderList = () => {
