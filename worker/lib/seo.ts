@@ -228,7 +228,7 @@ async function seoFeedBuild(c: Ctx): Promise<string> {
 
 async function seoLlmsBuild(c: Ctx): Promise<string> {
   const b = seoBase(c);
-  let t = '# Where To Spot\n\n> Online shop and marketing studio in Egypt (6th of October City, Giza). Sells NFC Google-review cards and stands, ' +
+  let t = '# Where To Spot\n\n> Online shop and marketing studio in Egypt (6th of October City, Giza). Sells Google-review QR stands and coasters, ' +
     'acrylic display stands, Korean skincare, specialty coffee from partner roasters, and monthly lead-generation marketing plans. ' +
     'All prices are in Egyptian Pounds (EGP). Delivery across Egypt in 2–5 days; cash on delivery, cards and mobile wallets accepted; 14-day returns.\n\n' +
     '- Shop: ' + b + '/\n- Arabic shop: ' + b + '/?lang=ar\n- Contact: info@wheretospot.com · +20 127 766 0666 · WhatsApp +20 127 766 0666\n' +
@@ -260,8 +260,8 @@ async function seoHomeBlockBuild(c: Ctx): Promise<string> {
   for (const ar of [false, true]) {
     out += '<section lang="' + (ar ? 'ar' : 'en') + '"' + (ar ? ' dir="rtl"' : '') + '>';
     out += '<h2>' + (ar ? 'منتجات Where To Spot' : 'Where To Spot products') + '</h2><p>' + (ar
-      ? 'متجر وستوديو تسويق في مدينة 6 أكتوبر، الجيزة: كروت وستاندات NFC لتقييمات جوجل، ستاندات أكريليك، قهوة مختصة، منتجات عناية كورية، وخطط تسويق شهرية. كل الأسعار بالجنيه المصري، توصيل لكل مصر خلال 2–5 أيام، الدفع عند الاستلام أو بالبطاقة أو المحفظة، واسترجاع خلال 14 يوم.'
-      : 'Online shop and marketing studio in 6th of October City, Giza: NFC Google review cards and stands, acrylic stands, specialty coffee, Korean skincare and monthly marketing plans. All prices in EGP, delivery across Egypt in 2–5 days, cash on delivery, card or mobile wallet, 14-day returns.') + '</p>';
+      ? 'متجر وستوديو تسويق في مدينة 6 أكتوبر، الجيزة: ستاندات وكوستر QR لتقييمات جوجل، ستاندات أكريليك، قهوة مختصة، منتجات عناية كورية، وخطط تسويق شهرية. كل الأسعار بالجنيه المصري، توصيل لكل مصر خلال 2–5 أيام، الدفع عند الاستلام أو بالبطاقة أو المحفظة، واسترجاع خلال 14 يوم.'
+      : 'Online shop and marketing studio in 6th of October City, Giza: Google review QR stands and coasters, acrylic stands, specialty coffee, Korean skincare and monthly marketing plans. All prices in EGP, delivery across Egypt in 2–5 days, cash on delivery, card or mobile wallet, 14-day returns.') + '</p>';
     for (const cat of await seoCatalog(c, ar)) {
       out += '<h3><a href="' + esc(categoryUrl(c, cat.key, ar)) + '">' + esc(cat.label) + '</a></h3><ul>';
       for (const p of cat.products) out += '<li><a href="' + esc(p.url) + '">' + esc(p.title) + '</a>: ' + esc(priceText(p, ar)) + (p.summary ? ' · ' + esc(p.summary) : '') + '</li>';

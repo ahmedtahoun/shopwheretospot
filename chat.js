@@ -215,7 +215,7 @@
   const T = (t) => (AR && window.WTS_T ? window.WTS_T(t) : t);
 
   const NEEDS = [
-    { id: 'nfc', en: 'NFC review cards & stands', ar: 'كروت وستاندات تقييم NFC', kind: 'product' },
+    { id: 'nfc', en: 'Google review QR stands', ar: 'ستاندات QR لتقييمات جوجل', kind: 'product' },
     { id: 'cosmetics', en: 'Skincare & cosmetics', ar: 'العناية بالبشرة والتجميل', kind: 'product' },
     { id: 'Printing & signage', en: 'Printing & signage', ar: 'الطباعة واللافتات', kind: 'service' },
     { id: 'Acrylic & fabrication', en: 'Acrylic stands & displays', ar: 'ستاندات وعلب عرض أكريليك', kind: 'service' },
@@ -288,8 +288,8 @@
       : 'You can return unused items within 14 days of delivery in their original packaging. Skincare must have its seal unbroken, and items printed with your logo or design can only be returned if they’re faulty.\nIf something arrives damaged or wrong, send us a photo within 48 hours and we’ll replace it or refund you in full.',
     location: (ar) => ar ? 'مكتبنا في MQR، طريق الواحات، مدينة 6 أكتوبر، الجيزة.\nبنرد على الرسايل كل يوم، ومواعيد الشغل من الأحد للخميس. يُفضل تحدد معاد قبل الزيارة على ' + FACTS.whatsapp + '.'
       : 'Our office is at MQR, El Wahat Road, 6th of October City, Giza.\nWe answer messages every day; office days are Sunday to Thursday. Please book a visit first on ' + FACTS.whatsapp + '.',
-    nfc: (ar) => ar ? 'كروت وستاندات NFC بتخلي العميل يكتبلك تقييم على جوجل في ثواني: يقرّب موبايله من الكارت (أو يصوّر الـ QR) فتفتحله صفحة التقييم بتاعتك على طول، من غير تطبيقات.\nبتشتغل مع أغلب الموبايلات الحديثة (آيفون وأندرويد)، وبنبرمجها على رابط محلك، ونقدر نطبع اسمك ولوجو.'
-      : 'Our NFC cards and stands get you Google reviews in seconds: the customer taps their phone on the card (or scans the QR) and your Google review page opens straight away — no app needed.\nThey work with most modern iPhones and Androids. We set them up with your business link and can print your name and logo on them.',
+    nfc: (ar) => ar ? 'ستاندات وكوستر QR بتخلي العميل يكتبلك تقييم على جوجل في ثواني: يصوّر الـ QR بكاميرا موبايله فتفتحله صفحة التقييم بتاعتك على طول، من غير تطبيقات.\nبتشتغل مع كل الموبايلات (آيفون وأندرويد)، وبنجهّز الكود على رابط محلك، ونطبع اسمك ولوجو.'
+      : 'Our QR review stands and coasters get you Google reviews in seconds: the customer scans the QR with their phone camera and your Google review page opens straight away — no app needed.\nThey work with every iPhone and Android. We set the code up with your business link and print your name and logo on them.',
     custom: (ar) => (ar ? 'أيوه، بنطبع اسمك ولوجو وألوان البراند على الكروت والستاندات والمطبوعات. بعد الطلب بنبعتلك التصميم توافق عليه قبل التنفيذ.'
       : 'Yes — we print your name, logo and brand colours on cards, stands and print. After you order we send you the design to approve before production.') +
       (st.a.need && st.a.size ? '' : ar ? '\nابعتلي نوع المنتج والكمية، وأنا أجهزلك عرض سعر.' : '\nTell me the product and the quantity and I’ll get you a quote.'),
@@ -301,9 +301,9 @@
     bye: (ar) => ar ? 'مع السلامة! نورتنا 🌟' : 'Bye for now — thanks for stopping by! 🌟',
   };
 
-  const homeChips = (ar) => ar ? ['كروت وستاندات NFC', 'التوصيل والأسعار', 'تتبع طلبي', 'عايز عرض سعر', 'كلم حد من الفريق']
-    : ['NFC cards & stands', 'Delivery & prices', 'Track my order', 'Get a quote', 'Talk to a person'];
-  const CHIP_TEXT = { 'Delivery & prices': 'delivery', 'التوصيل والأسعار': 'توصيل', 'NFC cards & stands': 'nfc card stand price', 'كروت وستاندات NFC': 'nfc كارت ستاند بكام',
+  const homeChips = (ar) => ar ? ['ستاندات تقييم جوجل', 'التوصيل والأسعار', 'تتبع طلبي', 'عايز عرض سعر', 'كلم حد من الفريق']
+    : ['Google review stands', 'Delivery & prices', 'Track my order', 'Get a quote', 'Talk to a person'];
+  const CHIP_TEXT = { 'Delivery & prices': 'delivery', 'التوصيل والأسعار': 'توصيل', 'Google review stands': 'review stand price', 'ستاندات تقييم جوجل': 'ستاند تقييم بكام',
     'Track my order': 'track my order', 'تتبع طلبي': 'تتبع طلبي', 'Get a quote': 'quote', 'عايز عرض سعر': 'عرض سعر', 'Talk to a person': 'talk to a person', 'كلم حد من الفريق': 'اكلم حد' };
 
   // ---------- quote flow: what, how many, details, name, phone ----------
@@ -448,7 +448,7 @@
     // Information questions (where, delivery, payment…) only list products on a clear match.
     const infoOnly = ints.some((i) => ['location', 'returns', 'payment', 'delivery', 'track', 'human', 'thanks', 'greet', 'bye'].includes(i)) && !ints.includes('price');
     let products = explaining ? [] : findProducts(t, infoOnly ? 4 : 0);
-    if (!products.length && ints.includes('nfc') && ints.includes('price')) products = categoryProducts('nfc');
+    if (!products.length && ints.includes('nfc') && ints.includes('price')) products = categoryProducts('stands');
     if (!products.length && ints.includes('price') && !ints.some((i) => ['delivery', 'services'].includes(i))) {
       const cat = (catalog || []).find((p) => t.includes(norm(p.catLabel)) && p.catLabel);
       if (cat) products = categoryProducts(cat.cat);
@@ -461,8 +461,8 @@
       if (st.a.size && +st.a.size >= 50) out.push(ar ? 'ولكمية ' + st.a.size + ' قطعة أقدر أجهزلك عرض سعر خاص.' : 'For ' + st.a.size + ' pieces I can get you a special quote too.');
       if (st.a.need == null && ['nfc', 'cosmetics'].includes(products[0].cat)) st.a.need = products[0].cat;
     } else if (ints.includes('price') && !ints.some((i) => ['delivery', 'payment', 'services', 'quote', 'custom'].includes(i))) {
-      out.push(ar ? 'أسعارنا بالجنيه المصري: كروت تقييم NFC من ' + egp(200, true) + '، ستاندات NFC + QR من ' + egp(299, true) + '، وخطط التسويق الشهرية من ' + egp(299, true) + '. قولّي المنتج اللي في بالك وأقولك سعره بالظبط.'
-        : 'Prices are in EGP: NFC review cards from ' + egp(200) + ', NFC + QR stands from ' + egp(299) + ', and monthly marketing plans from ' + egp(299) + '. Tell me the product you have in mind and I’ll give you the exact price.');
+      out.push(ar ? 'أسعارنا بالجنيه المصري: كوستر QR للتقييم من ' + egp(45, true) + '، ستاندات أكريليك من ' + egp(55, true) + '، وخطط التسويق الشهرية من ' + egp(299, true) + '. قولّي المنتج اللي في بالك وأقولك سعره بالظبط.'
+        : 'Prices are in EGP: QR review coasters from ' + egp(45) + ', acrylic stands from ' + egp(55) + ', and monthly marketing plans from ' + egp(299) + '. Tell me the product you have in mind and I’ll give you the exact price.');
     }
 
     // 5. Questions about how we work.
@@ -474,7 +474,7 @@
     });
     if (ints.includes('nfc') && !products.length && !ints.includes('price')) {
       out.push(ANS.nfc(ar));
-      chips = ar ? ['كروت وستاندات NFC', 'عايز عرض سعر', 'التوصيل والأسعار'] : ['NFC cards & stands', 'Get a quote', 'Delivery & prices'];
+      chips = ar ? ['ستاندات تقييم جوجل', 'عايز عرض سعر', 'التوصيل والأسعار'] : ['Google review stands', 'Get a quote', 'Delivery & prices'];
     }
 
     // 6. A person / a quote.
@@ -516,7 +516,7 @@
     st.misses = 0;
     // After answering, suggest a natural next step.
     if (!chips) chips = cards.length ? (ar ? ['التوصيل والأسعار', 'عايز عرض سعر', 'طرق الدفع'] : ['Delivery & prices', 'Get a quote', 'Payment options'])
-      : (ar ? ['كروت وستاندات NFC', 'عايز عرض سعر', 'كلم حد من الفريق'] : ['NFC cards & stands', 'Get a quote', 'Talk to a person']);
+      : (ar ? ['ستاندات تقييم جوجل', 'عايز عرض سعر', 'كلم حد من الفريق'] : ['Google review stands', 'Get a quote', 'Talk to a person']);
     return { text: out.join('\n\n'), cards, chips };
   }
 
@@ -527,7 +527,7 @@
       st.done = true;
       return { text: [...(before || []), ar ? 'شكرًا يا ' + first() + '! ✨ فريقنا استلم طلبك وهيتواصل معاك خلال يوم عمل.\nعايز رد أسرع؟ كمّل معانا على واتساب.'
         : 'Thank you, ' + first() + '! ✨ The team has your request and will contact you within one business day.\nWant a faster answer? Continue on WhatsApp.'].join('\n\n'),
-        chips: ar ? ['كمّل على واتساب', 'كروت وستاندات NFC'] : ['Continue on WhatsApp', 'NFC cards & stands'] };
+        chips: ar ? ['كمّل على واتساب', 'ستاندات تقييم جوجل'] : ['Continue on WhatsApp', 'Google review stands'] };
     } catch (e) {
       return { text: ar ? 'عذرًا، الطلب ماوصلش. حاول تاني أو راسلنا على واتساب ' + FACTS.whatsapp + '.' : 'Sorry, that didn’t go through. Please try again, or message us on WhatsApp at ' + FACTS.whatsapp + '.' };
     }

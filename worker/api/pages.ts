@@ -51,13 +51,29 @@ async function reviewStats(env: Env, id: string) {
 
 // ---------------------------------------------------------------------------------------------------------
 // /p/<id>
+// Categories the shop stopped selling, and where their customers go now (NFC products were removed in Dec 2026).
+const MOVED_CATEGORY: Record<string, string> = { nfc: 'stands' };
+
+// A permanent redirect to the category's page (or the one that replaced it), or to the home page if it has nothing left.
+async function movedTo(ctx: Ctx, cat: string, ar: boolean): Promise<Response> {
+  const key = MOVED_CATEGORY[cat] ?? cat;
+  const live = (await seoCatalog(ctx, ar)).some((c) => c.key === key);
+  const to = live ? categoryUrl(ctx, key, ar) : seoBase(ctx) + '/' + (ar ? '?lang=ar' : '');
+  return new Response(null, { status: 301, headers: { Location: to } });
+}
+
 export async function productPage(request: Request, env: Env, url: URL, ctx: Ctx): Promise<Response> {
   const id = String(url.searchParams.get('id') ?? '').replace(/[^A-Za-z0-9_-]/g, '');
   const ar = url.searchParams.get('lang') === 'ar';
   const all = await seoProducts(ctx, ar);
   const product = all.find((p) => p.id === id) ?? null;
   let h = replaceOnce(PRODUCT_TEMPLATE, '<head>', '<head>\n<base href="/">');
-  if (!product) return html(replaceOnce(h, '<head>', '<head>\n<meta name="robots" content="noindex">'), 404);
+  if (!product) {
+    // Taken off the shop (archived): old links from ads, WhatsApp and Google go to its category instead of a dead end.
+    const gone = id !== '' ? await env.DB.prepare('SELECT cat FROM products WHERE id = ?').bind(id).first<Row>() : null;
+    if (gone) return movedTo(ctx, String(gone.cat ?? ''), ar);
+    return html(replaceOnce(h, '<head>', '<head>\n<meta name="robots" content="noindex">'), 404);
+  }
 
   const title: string = product.seoTitle, desc: string = product.seoDesc;
   h = replaceOnce(h, '<html>', ar ? '<html lang="ar" dir="rtl">' : '<html lang="en" dir="ltr">');
@@ -147,6 +163,7 @@ export async function categoryPage(request: Request, env: Env, url: URL, ctx: Ct
         products, logo: b.logo ?? '', url: brandUrl(ctx, b.slug, ar), en: brandUrl(ctx, b.slug), ar: brandUrl(ctx, b.slug, true) };
     }
   }
+  if (!page && catKey !== '' && MOVED_CATEGORY[catKey]) return movedTo(ctx, catKey, ar);
   if (!page) return html('<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title><p style="font:16px system-ui;text-align:center;margin-top:30vh"><a href="/">Where To Spot</a></p>', 404);
 
   const products = page.products as Row[];
@@ -194,7 +211,7 @@ export async function categoryPage(request: Request, env: Env, url: URL, ctx: Ct
     o += '<h2>' + L('Questions', 'أسئلة شائعة') + '</h2>\n';
     for (const q of page.faq as [string, string][]) o += '<details><summary>' + e(q[0]) + '</summary><p>' + e(q[1]) + '</p></details>';
   }
-  if (page.kind === 'category' && ['nfc', 'stands'].includes(catKey)) {
+  if (page.kind === 'category' && catKey === 'stands') {
     o += '<p><a class="btn alt" href="/google-review-link.html' + lq + '">' + L('Free: make your Google review link & QR', 'مجانًا: اعمل رابط تقييم جوجل وكود QR') + '</a></p>\n';
   }
   o += '<p><a class="btn" href="/' + lq + '#products">' + L('Visit the shop', 'زيارة المتجر') + '</a></p>\n</main>\n<footer><div class="in">\n' +
@@ -231,12 +248,12 @@ export async function withHomeBlock(h: string, ctx: Ctx): Promise<string> {
 // ---------------------------------------------------------------------------------------------------------
 // ?lang=ar pages (api/page.php)
 const PAGE_AR: Record<string, { file: string; title: string; desc: string }> = {
-  index: { file: 'index.html', title: 'كروت وستاندات NFC لتقييمات جوجل والمزيد في مصر | Where To Spot',
-    desc: 'متجر Where To Spot في مصر: كروت وستاندات NFC لتقييمات جوجل، ستاندات أكريليك، قهوة مختصة، منتجات عناية كورية، وخطط تسويق. توصيل لكل مصر والدفع عند الاستلام.' },
+  index: { file: 'index.html', title: 'ستاندات QR لتقييمات جوجل وستاندات أكريليك والمزيد في مصر | Where To Spot',
+    desc: 'متجر Where To Spot في مصر: ستاندات وكوستر QR لتقييمات جوجل، ستاندات أكريليك، قهوة مختصة، منتجات عناية كورية، وخطط تسويق. توصيل لكل مصر والدفع عند الاستلام.' },
   'google-review-link': { file: 'google-review-link.html', title: 'رابط تقييم جوجل وكود QR مجانًا لنشاطك — Where To Spot',
     desc: 'هات رابط تقييم جوجل لنشاطك مجانًا: الصق رابط خرائط جوجل وخد رابط التقييم الرسمي، وكارت QR للطباعة، وزرار تقييم لموقعك.' },
   about: { file: 'about.html', title: 'من نحن — Where To Spot',
-    desc: 'Where To Spot استوديو تسويق ومتجر أونلاين في مدينة 6 أكتوبر، الجيزة: كروت تقييم NFC، ستاندات أكريليك، خطط جلب عملاء والمزيد.' },
+    desc: 'Where To Spot استوديو تسويق ومتجر أونلاين في مدينة 6 أكتوبر، الجيزة: ستاندات تقييم جوجل، ستاندات أكريليك، خطط جلب عملاء والمزيد.' },
   contact: { file: 'contact.html', title: 'تواصل معنا — Where To Spot',
     desc: 'تواصل مع Where To Spot: واتساب وتليفون 01277660666، إيميل info@wheretospot.com، والعنوان في مدينة 6 أكتوبر، الجيزة. بنرد خلال يوم عمل.' },
   sell: { file: 'sell.html', title: 'بيع منتجاتك مع Where To Spot',

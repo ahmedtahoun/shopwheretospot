@@ -26,7 +26,7 @@ export const BOT_VIA = '🤖 Bot'; // shown on the bot's messages in the chat
 
 type Lang = 'ar' | 'en';
 
-// The texts the bot starts with; Settings → Chat bot changes them. {prices:nfc,stands} = today's prices of those
+// The texts the bot starts with; Settings → Chat bot changes them. {prices:stands} = today's prices of those
 // categories, {shop} = the shop's address (Arabic or English).
 export function botDefaults(): Row {
   return {
@@ -47,11 +47,11 @@ export function botDefaults(): Row {
     items: [
       { id: 'prices', action: 'answer', title: { ar: '💰 الأسعار', en: '💰 Prices' },
         keywords: 'بكام, سعر, السعر, اسعار, الاسعار, كام, تمن, ثمن, bkam, b kam, se3r, el se3r, as3ar, price, prices, cost, how much',
-        answer: { ar: 'تحب تعرف سعر إيه؟ 👇{ask_kind:nfc,stands}', en: 'Which one would you like the price of? 👇{ask_kind:nfc,stands}' } },
+        answer: { ar: 'تحب تعرف سعر إيه؟ 👇{ask_kind:stands}', en: 'Which one would you like the price of? 👇{ask_kind:stands}' } },
       { id: 'how', action: 'answer', title: { ar: '📲 بيشتغل إزاي؟', en: '📲 How it works' },
         keywords: 'ازاي, بيشتغل, يشتغل, طريقه, فكرته, nfc, ان اف سي, ايفون, اندرويد, ezay, izay, bysht8al, byshta8al, how, work, works, iphone, android',
-        answer: { ar: 'الفكرة بسيطة 👌\nعميلك يقرّب موبايله من الكارت أو يصوّر الـ QR، فتفتح صفحة تقييمك على جوجل على طول، من غير أي تطبيق.',
-          en: 'It’s simple 👌\nYour customer taps their phone on the card or scans the QR, and your Google review page opens straight away, no app needed.' } },
+        answer: { ar: 'الفكرة بسيطة 👌\nعميلك يصوّر الـ QR اللي على الستاند أو الكوستر، فتفتح صفحة تقييمك على جوجل على طول، من غير أي تطبيق.',
+          en: 'It’s simple 👌\nYour customer scans the QR code on the stand or coaster and your Google review page opens straight away, no app needed.' } },
       { id: 'delivery', action: 'answer', title: { ar: '🚚 التوصيل والدفع', en: '🚚 Delivery & pay' },
         keywords: 'توصيل, شحن, بيوصل, يوصل, هيوصل, محافظه, دفع, استلام, فودافون كاش, كاش, انستاباي, فيزا, tawseel, tawsil, sha7n, shahn, delivery, shipping, ship, deliver, pay, payment, cash, instapay',
         answer: { ar: '🚚 بنوصّل لكل مصر خلال 2–5 أيام\n💳 الدفع كاش عند الاستلام، أو أونلاين، أو إنستاباي',
