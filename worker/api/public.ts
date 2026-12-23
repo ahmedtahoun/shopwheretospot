@@ -35,9 +35,8 @@ const reviewName = (name: string): string => {
 export async function reviewStatus(s: Shop, c: Row | null, productId: string) {
   const me: Row = { signedIn: !!c, email: c ? c.email : null, canReview: false, mine: null, name: c ? String(c.name ?? '') : '' };
   if (c) {
-    const like = '%"id":"' + productId.replace(/%/g, '\\%').replace(/_/g, '\\_') + '"%';
-    const o = await s.db.prepare("SELECT id FROM orders WHERE status = 'Delivered' AND (customer_id = ? OR email = ? COLLATE NOCASE) AND items LIKE ? ORDER BY id DESC LIMIT 1")
-      .bind(Math.trunc(Number(c.id)), String(c.email), like).first<Row>();
+    const o = await s.db.prepare("SELECT id FROM orders WHERE status = 'Delivered' AND (customer_id = ? OR email = ? COLLATE NOCASE) AND instr(items, ?) > 0 ORDER BY id DESC LIMIT 1")
+      .bind(Math.trunc(Number(c.id)), String(c.email), '"id":"' + productId + '"').first<Row>();
     me.canReview = !!o;
     const r = await s.db.prepare('SELECT rating, text, name, status FROM product_reviews WHERE customer_id = ? AND product_id = ?').bind(Math.trunc(Number(c.id)), productId).first<Row>();
     if (r) me.mine = { rating: Math.trunc(Number(r.rating)), text: r.text, name: r.name, hidden: r.status !== 'published' };
