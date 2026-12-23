@@ -134,8 +134,8 @@ async function customerAddresses(s: Shop, c: Row): Promise<Row[]> {
 
 export async function customerOrders(s: Shop, c: Row): Promise<Row[]> {
   const [orders, imgs, active] = await s.db.batch([
-    s.db.prepare(`SELECT * FROM orders WHERE (customer_id = ? OR email = ? COLLATE NOCASE) AND NOT (status = 'Cancelled' AND notes LIKE ?) ORDER BY id DESC LIMIT 50`)
-      .bind(c.id, c.email, '%' + UNPAID_EXPIRED_NOTE + '%'),
+    s.db.prepare(`SELECT * FROM orders WHERE (customer_id = ? OR email = ? COLLATE NOCASE) AND NOT (status = 'Cancelled' AND instr(COALESCE(notes, ''), ?) > 0) ORDER BY id DESC LIMIT 50`)
+      .bind(c.id, c.email, UNPAID_EXPIRED_NOTE), // instr, not LIKE: D1 refuses LIKE patterns over 50 bytes
     s.db.prepare('SELECT product_id, path FROM product_images ORDER BY sort, id'),
     s.db.prepare("SELECT id FROM products WHERE status = 'Active'"),
   ]);
@@ -174,9 +174,8 @@ export async function customerSave(s: Shop, c: Row, b: Row): Promise<Row> {
 
 // ---------- reviews ----------
 async function reviewOrder(s: Shop, c: Row, productId: string): Promise<number | null> {
-  const like = '%"id":"' + productId.replace(/%/g, '\\%').replace(/_/g, '\\_') + '"%';
-  const o = await s.db.prepare("SELECT id FROM orders WHERE status = 'Delivered' AND (customer_id = ? OR email = ? COLLATE NOCASE) AND items LIKE ? ORDER BY id DESC LIMIT 1")
-    .bind(phpInt(c.id), String(c.email), like).first<Row>();
+  const o = await s.db.prepare("SELECT id FROM orders WHERE status = 'Delivered' AND (customer_id = ? OR email = ? COLLATE NOCASE) AND instr(items, ?) > 0 ORDER BY id DESC LIMIT 1")
+    .bind(phpInt(c.id), String(c.email), '"id":"' + productId + '"').first<Row>();
   return o ? phpInt(o.id) : null;
 }
 export async function reviewSave(s: Shop, c: Row, productId: string, input: Row): Promise<void> {
