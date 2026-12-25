@@ -25,6 +25,54 @@ export const KITS: Record<string, Kit> = {
       { file: '4-prompts.txt', label: 'الـ20 برومبت', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
     ],
   },
+  'ramadan': {
+    slug: 'ramadan', name: 'رمضان في مكانك', nameEn: 'Ramadan for cafés and restaurants (digital kit)', price: 149,
+    files: [
+      { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'الـ30 يوم، والتصميمات، والردود. ابدأ من هنا', view: true },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '11 صفحة PDF' },
+      { file: '2-ramadan-hours-A4.pdf', label: 'مواعيد رمضان للباب', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '3-booking-sheet-A4.pdf', label: 'كشف الحجز', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '4-captions.txt', label: 'الكلام والردود', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
+    ],
+  },
+  'google-reviews': {
+    slug: 'google-reviews', name: 'اطلب التقييم صح', nameEn: 'Google reviews done right (digital kit)', price: 149,
+    files: [
+      { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'الرسايل، والردود، والتصميمات. ابدأ من هنا', view: true },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '11 صفحة PDF' },
+      { file: '2-cashier-card-A4.pdf', label: 'كارت الكاشير', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '3-weekly-sheet-A4.pdf', label: 'متابعة كل أسبوع', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '4-messages.txt', label: 'الرسايل والردود', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
+    ],
+  },
+  'store-month': {
+    slug: 'store-month', name: 'شهر سوشيال ميديا لمتجرك', nameEn: 'Online store social media month (digital kit)', price: 199,
+    files: [
+      { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'الخطة، والتصميمات، والردود. ابدأ من هنا', view: true },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '12 صفحة PDF' },
+      { file: '2-month-plan-A4.pdf', label: 'خطة الشهر للطباعة', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '3-order-sheet-A4.pdf', label: 'متابعة الطلبات', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '4-captions.txt', label: 'الكلام والردود', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
+    ],
+  },
+  'price-your-work': {
+    slug: 'price-your-work', name: 'سعّر شغلك', nameEn: 'Price your work (digital kit)', price: 199,
+    files: [
+      { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'الحاسبة، والورق، والرسايل. ابدأ من هنا', view: true },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '11 صفحة PDF' },
+      { file: '2-job-log-A4.pdf', label: 'سجل الشغل', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '3-messages.txt', label: 'الـ12 رسالة', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
+    ],
+  },
+  'ai-10-jobs': {
+    slug: 'ai-10-jobs', name: '10 شغلانات بالـAI', nameEn: '10 jobs to finish with AI (digital kit)', price: 149,
+    files: [
+      { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'البرومبتات، ونقط المراجعة. ابدأ من هنا', view: true },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '15 صفحة PDF' },
+      { file: '2-one-page-A4.pdf', label: 'ورقة جنب المكتب', type: 'application/pdf', hint: 'ورقة A4' },
+      { file: '3-prompts.txt', label: 'البرومبتات', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
+    ],
+  },
 };
 export const KIT_REFUND_DAYS = 14;
 export const kitKey = (k: Kit, f: KitFile): string => 'digital/' + k.slug + '/' + f.file;
@@ -56,7 +104,7 @@ export async function kitOrderByLink(s: Shop, id: number, key: string): Promise<
 
 export async function kitBuy(s: Shop, kit: Kit, b: Row): Promise<string> {
   const name = strIn(b.name, 120), email = strIn(b.email, 160).toLowerCase(), phone = strIn(b.phone, 40);
-  if (name === '') throw new ShopError('اكتب اسمك أو اسم الكافيه.');
+  if (name === '') throw new ShopError('اكتب اسمك.');
   if (!validEmail(email)) throw new ShopError('الإيميل مش مظبوط. اللينك هيتبعت عليه، فراجعه.');
   if (phone.replace(/\D/g, '').length < 10) throw new ShopError('اكتب رقم موبايل صحيح.');
   const methods = paymobVisible(s);

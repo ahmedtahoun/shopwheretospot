@@ -129,18 +129,16 @@
   .snum{grid-row:span 2;font-family:'Instrument Serif',serif;font-style:italic;font-size:22px;color:var(--accent);line-height:1.2}
   .sname{font-size:18px;font-weight:600;line-height:1.3}
   .sdesc{font-size:14.5px;color:#6B6660;line-height:1.55}
-  .kitcard{display:grid;grid-template-columns:1.05fr 1fr;gap:32px;background:#FFC42E;color:#2A1610;border-radius:28px;overflow:hidden;padding-inline-start:clamp(24px,5vw,64px);text-decoration:none}
-  .kit-t{align-self:center;padding-block:44px;min-width:0}
-  .kit-t h3{margin:0;font-size:clamp(28px,3.6vw,44px);line-height:1.15;font-weight:700;text-wrap:balance}
-  .kit-t p{margin:16px 0 0;font-size:17px;line-height:1.65;max-width:42ch}
-  .kit-buy{display:flex;align-items:center;flex-wrap:wrap;gap:14px 20px;margin-top:26px;font-size:21px}
-  .kitcard:hover .btn{transform:translateY(-1px)}
-  .kit-pic{direction:ltr;display:flex;justify-content:center;align-items:flex-start;height:380px;padding-top:36px;overflow:hidden;min-width:0}
-  .kit-pic img{height:auto;flex:none;width:180px;margin-top:70px;border-radius:18px}
-  .kit-pic img:nth-child(1){transform:rotate(-5deg);margin-right:-50px}
-  .kit-pic img:nth-child(2){width:230px;margin-top:0;border:7px solid #2A1610;border-radius:30px;position:relative;z-index:1}
-  .kit-pic img:nth-child(3){transform:rotate(5deg);margin-left:-50px}
-  @media (max-width:760px){.kitcard{grid-template-columns:1fr;gap:0;padding-inline:24px}.kit-t{padding-block:30px 0}.kit-pic{height:290px;padding-top:28px}.kit-pic img{width:150px}.kit-pic img:nth-child(2){width:200px}}
+  #ebooks{scroll-margin-top:66px}
+  .kits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 24px}
+  .kitcard{color:#22201D;text-decoration:none;min-width:0}
+  .kit-pic{display:flex;justify-content:center;aspect-ratio:4/3;padding-top:24px;border-radius:20px;overflow:hidden}
+  .kit-pic img{width:56%;height:auto;align-self:flex-start;border-radius:12px;transition:transform .25s ease}
+  .kitcard:hover .kit-pic img{transform:translateY(-6px)}
+  .kitcard h3{margin:16px 0 0;font-size:20px;line-height:1.35;font-weight:700;text-wrap:balance}
+  .kitcard p{margin:4px 0 8px;font-size:15px;line-height:1.55;color:#6B6660}
+  @media (prefers-reduced-motion:reduce){.kit-pic img{transition:none}}
+  @media (max-width:760px){.kits{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 14px}.kit-pic{padding-top:14px;border-radius:16px}.kit-pic img{width:66%;border-radius:8px}.kitcard h3{font-size:16px;margin-top:10px}.kitcard p{font-size:13.5px}}
   .sec-foot{margin-top:36px;display:flex;align-items:center;gap:14px 20px;flex-wrap:wrap;font-size:14px;color:#6B6660}
 
   /* About */
@@ -572,7 +570,7 @@
         <a href="#services" class="link" onClick="{{ toggleMobileMenu }}">Services</a>
         <a href="about.html" class="link">About us</a>
         <a href="google-review-link.html" class="link">Free Google review link & QR</a>
-        <a href="/kit/cafe-month" class="link">Café social media kit</a>
+        <a href="/kit" class="link">E-books and kits</a>
         <a href="contact.html" class="link">Contact</a>
         <button onClick="{{ openWishFromMobile }}" style="border:none;background:none;color:#22201D;font-size:14.5px;font-weight:500;cursor:pointer;font-family:inherit;padding:0;text-align:start">Wishlist{{ wishBadge }}</button>
         <button onClick="{{ openAccount }}" style="border:none;background:none;color:#22201D;font-size:14.5px;font-weight:500;cursor:pointer;font-family:inherit;padding:0;text-align:start">{{ accountNavLabel }}</button>
@@ -790,16 +788,46 @@
         <div class="eyebrow">Digital downloads</div>
         <h2 class="h2">E-books &amp; <em>ready-made kits</em></h2>
       </div>
-      <p class="sec-lede">Pay online and it opens right away. No delivery, no waiting.</p>
+      <p class="sec-lede">Pay online and it opens right away. No delivery, no waiting. All in Egyptian Arabic.</p>
     </div>
-    <a class="kitcard" href="/kit/cafe-month">
-      <div class="kit-t">
+    <div class="kits">
+      <a class="kitcard" href="/kit/ramadan">
+        <span class="kit-pic" style="background:#100f33"><img src="/images/kits/ramadan/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
+        <h3>Ramadan for cafés and restaurants</h3>
+        <p>30 days of posts, 8 designs and booking replies</p>
+        <b>EGP 149</b>
+      </a>
+      <a class="kitcard" href="/kit/cafe-month">
+        <span class="kit-pic" style="background:#d99a10"><img src="/images/kits/cafe-month/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
         <h3>A month of social media for your café</h3>
-        <p>30 post ideas with captions, 10 designs you edit on your phone, 20 AI prompts and a 14-page guide. In Egyptian Arabic.</p>
-        <div class="kit-buy"><span class="btn btn-dark">See the kit</span><b>EGP 199</b></div>
-      </div>
-      <div class="kit-pic" aria-hidden="true"><img src="/images/kits/cafe-month/design-2.jpg" alt="" width="480" height="600" loading="lazy"><img src="/images/kits/cafe-month/phone.jpg" alt="" width="600" height="1200" loading="lazy"><img src="/images/kits/cafe-month/design-9.jpg" alt="" width="480" height="600" loading="lazy"></div>
-    </a>
+        <p>30 posts, 10 designs and a 14-page guide</p>
+        <b>EGP 199</b>
+      </a>
+      <a class="kitcard" href="/kit/store-month">
+        <span class="kit-pic" style="background:#e26a82"><img src="/images/kits/store-month/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
+        <h3>A month of social media for your online store</h3>
+        <p>30 posts, 10 designs and 20 customer replies</p>
+        <b>EGP 199</b>
+      </a>
+      <a class="kitcard" href="/kit/google-reviews">
+        <span class="kit-pic" style="background:#5fb0d8"><img src="/images/kits/google-reviews/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
+        <h3>Google reviews, done right</h3>
+        <p>15 replies, 5 designs and a cashier card</p>
+        <b>EGP 149</b>
+      </a>
+      <a class="kitcard" href="/kit/price-your-work">
+        <span class="kit-pic" style="background:#0a5c51"><img src="/images/kits/price-your-work/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
+        <h3>Price your work</h3>
+        <p>A calculator, a quote sheet and 12 client messages</p>
+        <b>EGP 199</b>
+      </a>
+      <a class="kitcard" href="/kit/ai-10-jobs">
+        <span class="kit-pic" style="background:#d9592b"><img src="/images/kits/ai-10-jobs/page-1.jpg" alt="" width="880" height="1100" loading="lazy"></span>
+        <h3>10 jobs to finish with AI</h3>
+        <p>10 prompts with examples and what to check</p>
+        <b>EGP 149</b>
+      </a>
+    </div>
   </section>
 
   <header id="intro" class="wrap hero">
@@ -940,7 +968,7 @@
         <a class="link" href="sell.html">Sell with us</a>
         <a class="link" href="plans.html">Marketing plans</a>
         <a class="link" href="google-review-link.html">Free Google review link & QR</a>
-        <a class="link" href="/kit/cafe-month">Café social media kit</a>
+        <a class="link" href="/kit">E-books and kits</a>
         <button onClick="{{ openTrack }}" class="link">Track your order</button>
       </div>
       <div class="foot-col">
@@ -2130,6 +2158,8 @@ class Component extends DCLogic {
       isAll: t.key === 'all', img: t.key === 'all' ? '' : this.catThumb(t.key, active),
       count: t.key === 'all' ? active.filter(p => !forPage || forPage.cats.includes(p.cat)).length : active.filter(p => p.cat === t.key).length
     }));
+    // digital books sit second in the row: they jump to their own section, they are not in the product list
+    filterTabs.splice(1, 0, { key: 'ebooks', label: 'E-books', onClick: () => this.setState({ filtersOpen: false }, () => this.scrollToId('ebooks')), line: 'transparent', fg: '#6B6660', active: 'false', ring: 'transparent', isAll: false, img: '/images/kits/cafe-month/page-1.jpg', count: 6 });
 
     const fmt = (n) => this._sd ? this._sd.fmtPrice(n) : 'EGP ' + Math.round(n || 0);
     Promise.resolve().then(this._syncHistory); // after this render: keep the Back button in step with open panels
