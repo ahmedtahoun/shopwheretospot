@@ -71,6 +71,9 @@ export const today = (): string => new Date().toISOString().slice(0, 10); // dat
 // str_in(): trimmed, cut to a length in characters.
 export const strIn = (v: unknown, max = 500): string => mbSubstr(phpTrim(phpStr(v)), 0, max);
 
+// "Contains the typed text", any case, for WHERE. Not LIKE: D1 refuses LIKE patterns over 50 bytes (about 25 Arabic letters).
+export const sqlHas = (col: string): string => `instr(lower(${col}), lower(?)) > 0`;
+
 export const orderNumber = (id: number): string => 'WTS-' + (1000 + id);
 
 // ---------- rate limits (login_attempts) ----------

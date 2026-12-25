@@ -2,7 +2,7 @@
 // automatic messages and chat insights (ports of those parts of api/admin.php).
 import { round, phpTrim, mbLen, numberFormat, phpStr } from '../lib/php';
 import { type Row } from '../lib/catalog';
-import { type Shop, strIn, logActivity, orderNumber, orderPaid, phoneKey, touchLead, today, nowUnix } from '../lib/shop';
+import { type Shop, strIn, logActivity, orderNumber, orderPaid, phoneKey, touchLead, today, nowUnix, sqlHas } from '../lib/shop';
 import { fail, requirePerm, hasPerm, LEAD_STATUSES } from '../lib/team';
 import { parseUtc, utcStamp } from '../lib/time';
 import { paymobMethods, payLinkUrl } from '../lib/paymob';
@@ -139,8 +139,8 @@ export function registerChat(H: Record<string, Handler>): void {
     else where.push("c.status = 'open'");
     if (term !== '') {
       const digits = term.replace(/\D/g, '');
-      where.push('(c.name LIKE ? OR l.name LIKE ? OR c.handle LIKE ?' + (digits.length >= 3 ? " OR (c.channel = 'wa' AND c.wa_id LIKE ?)" : '') + ')');
-      args.push('%' + term + '%', '%' + term + '%', '%' + term.replace(/^@+/, '') + '%');
+      where.push('(' + ['c.name', 'l.name', 'c.handle'].map(sqlHas).join(' OR ') + (digits.length >= 3 ? " OR (c.channel = 'wa' AND c.wa_id LIKE ?)" : '') + ')');
+      args.push(term, term, term.replace(/^@+/, ''));
       if (digits.length >= 3) args.push('%' + digits.slice(-9) + '%');
     }
     const [list, mine, unassigned, bot, waiting, agents, qk, chans] = await s.db.batch([
