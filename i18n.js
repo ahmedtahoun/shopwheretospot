@@ -45,7 +45,7 @@
   // Exact strings (whitespace is collapsed before lookup).
   var D = {
     // header, menu, footer
-    'Shop': 'تسوّق', 'Marketing plans': 'خطط التسويق', 'Services': 'الخدمات', 'About us': 'من نحن', 'Café social media kit': 'كيت سوشيال ميديا للكافيهات', 'Free Google review link & QR': 'رابط تقييم جوجل وكود QR مجانًا', 'Free review link': 'رابط تقييم مجاني', 'Contact': 'تواصل معنا',
+    'Shop': 'تسوّق', 'Marketing plans': 'خطط التسويق', 'Services': 'الخدمات', 'About us': 'من نحن', 'Free Google review link & QR': 'رابط تقييم جوجل وكود QR مجانًا', 'Free review link': 'رابط تقييم مجاني', 'Contact': 'تواصل معنا',
     'Sell with us': 'بيع معانا', 'Please enter your name and your brand or shop name.': 'من فضلك اكتب اسمك واسم البراند أو المحل.',
     'Please enter a WhatsApp number we can reach you on.': 'من فضلك اكتب رقم واتساب نقدر نكلمك عليه.', 'Please check the email address.': 'من فضلك راجع الإيميل.',
     'Please add at least one product with its name.': 'من فضلك ضيف منتج واحد على الأقل باسمه.', 'Too many requests. Please message us on WhatsApp instead.': 'طلبات كتير. من فضلك كلمنا على واتساب.',
@@ -92,8 +92,14 @@
     'Shop products': 'تسوّق المنتجات', 'See marketing plans': 'شاهد خطط التسويق', 'Delivery across Egypt in 2–5 days': 'توصيل لكل مصر خلال 2–5 أيام',
     'Cash on delivery': 'الدفع عند الاستلام', '14-day returns': 'استرجاع خلال 14 يوم', '20+ brands': '+20 علامة تجارية',
     'Samsung, Vodafone, Pandora and more work with us': 'سامسونج وفودافون وباندورا وغيرهم يعملون معنا',
-    'Digital downloads': 'منتجات رقمية', 'E-books &': 'كتب رقمية', 'ready-made kits': 'وكيتات جاهزة', 'Pay online and it opens right away. No delivery, no waiting.': 'ادفع أونلاين ويفتح معاك على طول. من غير شحن ولا انتظار.',
-    'A month of social media for your café': 'شهر سوشيال ميديا لكافيهك', '30 post ideas with captions, 10 designs you edit on your phone, 20 AI prompts and a 14-page guide. In Egyptian Arabic.': '30 فكرة بوست بكلامها، و10 تصميمات تعدّلها من موبايلك، و20 برومبت، ودليل 14 صفحة.', 'See the kit': 'شوف الكيت', 'EGP 199': '199 ج.م',
+    'Digital downloads': 'منتجات رقمية', 'E-books &': 'كتب رقمية', 'ready-made kits': 'وكيتات جاهزة', 'Pay online and it opens right away. No delivery, no waiting. All in Egyptian Arabic.': 'ادفع أونلاين ويفتح معاك على طول. من غير شحن ولا انتظار.',
+    'E-books': 'كتب رقمية', 'E-books and kits': 'كتب رقمية وكيتات', 'EGP 199': '199 ج.م', 'EGP 149': '149 ج.م',
+    'Ramadan for cafés and restaurants': 'رمضان في مكانك', '30 days of posts, 8 designs and booking replies': '30 يوم بوستات، و8 تصميمات، وردود الحجز',
+    'A month of social media for your café': 'شهر سوشيال ميديا لكافيهك', '30 posts, 10 designs and a 14-page guide': '30 بوست، و10 تصميمات، ودليل 14 صفحة',
+    'A month of social media for your online store': 'شهر سوشيال ميديا لمتجرك', '30 posts, 10 designs and 20 customer replies': '30 بوست، و10 تصميمات، و20 رد على الزباين',
+    'Google reviews, done right': 'اطلب التقييم صح', '15 replies, 5 designs and a cashier card': '15 رد، و5 تصميمات، وكارت الكاشير',
+    'Price your work': 'سعّر شغلك', 'A calculator, a quote sheet and 12 client messages': 'حاسبة، وعرض سعر، و12 رسالة للعملاء',
+    '10 jobs to finish with AI': '10 شغلانات بالـAI', '10 prompts with examples and what to check': '10 برومبتات بأمثلة، وتراجع إيه بنفسك',
     'Custom work': 'أعمال حسب الطلب', 'Creative & production': 'خدمات التصميم', 'services': 'والإنتاج',
     'From a single shop sign to a full exhibition booth. Every project is quoted in EGP and handled by one team, from design to installation.':
       'من لافتة محل واحدة إلى جناح معرض كامل. كل مشروع له عرض سعر بالجنيه المصري، وفريق واحد يتولاه من التصميم حتى التركيب.',

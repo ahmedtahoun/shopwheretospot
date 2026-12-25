@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';import { readFileSync } from 'node:fs';import { execFileSync } from 'node:child_process';
-const [KIT, DB] = process.argv.slice(2), B = 'http://127.0.0.1:8095', M = 'http://127.0.0.1:8096';let bad = 0, n = 0;
+const [KIT, DB, BOOKS] = process.argv.slice(2), B = 'http://127.0.0.1:8095', M = 'http://127.0.0.1:8096';let bad = 0, n = 0;
 const ok = (name, v, got) => { n++; if (!v) bad++; console.log((v ? 'ok   ' : 'FAIL ') + name + (v ? '' : '  → ' + JSON.stringify(got))); };
 const sql = (q) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', DB, q]).toString().trim(), wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const get = (p) => fetch(B + p, { redirect: 'manual' }), post = async (p, b) => { const r = await fetch(B + p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) }); return [r.status, await r.json()]; };
@@ -41,4 +41,24 @@ await post('/kit/cafe-month/buy', buyer('two@example.com'));const b = last();awa
 await post('/kit/cafe-month/buy', { ...buyer('three@example.com'), method: 'paymob_wallet' });const c = last();ok('wallet can be chosen', sql(`SELECT payment FROM orders WHERE id=${c}`) === 'paymob_wallet');
 sql(`UPDATE orders SET status='Cancelled', notes='Online payment not completed — released automatically. '||notes WHERE id=${c}`);await hook(T(c, 9003));await wait(1200);ok('paid after 3 hours still delivers', (await get('/kit/open/' + key(c))).status === 200 && (await mails('three@example.com')).length === 1, sql(`SELECT status FROM orders WHERE id=${c}`));
 h = await (await get('/')).text();ok('shop home links to the kit', h.includes('/kit/cafe-month'));ok('sitemap and llms.txt list it', (await (await get('/sitemap.xml')).text()).includes('/kit/cafe-month') && (await (await get('/llms.txt')).text()).includes('/kit/cafe-month'));
+// every other kit: its page, its pictures, its price, and its own files after paying
+const src = readFileSync('worker/lib/kits.ts', 'utf8'), kits = [...src.matchAll(/slug: '([^']+)'.*?price: (\d+),([\s\S]*?)\n  \},/g)].map((m) => ({ slug: m[1], price: +m[2], files: [...m[3].matchAll(/file: '([^']+)'/g)].map((x) => x[1]) }));
+const list = await (await get('/kit')).text(), home = await (await get('/')).text(), map = await (await get('/sitemap.xml')).text(), llms = await (await get('/llms.txt')).text();
+ok('six kits', kits.length === 6, kits.length);
+for (const k of kits) ok(k.slug + ' is in the list, home, sitemap, llms.txt', [list, home, map, llms].every((x) => x.includes('/kit/' + k.slug)));
+ok('home prices match', kits.every((k) => new RegExp('/kit/' + k.slug + '"[\\s\\S]{0,500}?<b>EGP ' + k.price + '</b>').test(home)));
+let txn = 9100;
+for (const k of kits.filter((x) => x.slug !== 'cafe-month')) {
+  const page = await (await get('/kit/' + k.slug)).text(), imgs = [...new Set([...page.matchAll(/src="(\/images\/kits\/[^"]+)"/g)].map((m) => m[1]))];
+  const st = await Promise.all(imgs.map(async (i) => { const x = await get(i); return x.status === 200 && /image/.test(x.headers.get('content-type')); }));
+  ok(k.slug + ': page, price and ' + imgs.length + ' pictures', page.includes(k.price + ' جنيه') && imgs.length > 5 && st.every(Boolean) && !/undefined|NaN/.test(page), imgs.filter((_, i) => !st[i]));
+  const mail = k.slug + '@example.com', [s1, d1] = await post('/kit/' + k.slug + '/buy', buyer(mail)), id = last();
+  ok(k.slug + ': starts a payment of ' + k.price, s1 === 200 && d1.payUrl && sql(`SELECT total FROM orders WHERE id=${id}`) === k.price + '.0', d1);
+  await hook(T(id, ++txn, { amount_cents: k.price * 100 }));await wait(900);
+  const link = '/kit/open/' + key(id), o = await get(link), ot = await o.text(), m = await mails(mail);
+  ok(k.slug + ': opens after paying, one email', o.status === 200 && k.files.every((f) => ot.includes(f)) && m.length === 1 && m[0].html.includes(link), [o.status, m.length]);
+  const same = await Promise.all(k.files.map(async (f) => { const x = await get(link + '/' + f);return x.status === 200 && Buffer.from(await x.arrayBuffer()).equals(readFileSync(BOOKS + '/' + k.slug + '/kit/' + f)); }));
+  ok(k.slug + ': all ' + k.files.length + ' files complete', same.every(Boolean), same);
+  ok(k.slug + ': other kits stay closed', (await get(link + '/2-month-plan-A4.pdf')).status === (k.files.includes('2-month-plan-A4.pdf') ? 200 : 404) && (await get(link + '/4-prompts.txt')).status === 404);
+}
 console.log(bad ? bad + ' FAILED of ' + n : 'ALL ' + n + ' PASSED');process.exit(bad ? 1 : 0);
