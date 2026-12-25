@@ -92,6 +92,8 @@
     'Shop products': 'تسوّق المنتجات', 'See marketing plans': 'شاهد خطط التسويق', 'Delivery across Egypt in 2–5 days': 'توصيل لكل مصر خلال 2–5 أيام',
     'Cash on delivery': 'الدفع عند الاستلام', '14-day returns': 'استرجاع خلال 14 يوم', '20+ brands': '+20 علامة تجارية',
     'Samsung, Vodafone, Pandora and more work with us': 'سامسونج وفودافون وباندورا وغيرهم يعملون معنا',
+    'Digital downloads': 'منتجات رقمية', 'E-books &': 'كتب رقمية', 'ready-made kits': 'وكيتات جاهزة', 'Pay online and it opens right away. No delivery, no waiting.': 'ادفع أونلاين ويفتح معاك على طول. من غير شحن ولا انتظار.',
+    'A month of social media for your café': 'شهر سوشيال ميديا لكافيهك', '30 post ideas with captions, 10 designs you edit on your phone, 20 AI prompts and a 14-page guide. In Egyptian Arabic.': '30 فكرة بوست بكلامها، و10 تصميمات تعدّلها من موبايلك، و20 برومبت، ودليل 14 صفحة.', 'See the kit': 'شوف الكيت', 'EGP 199': '199 ج.م',
     'Custom work': 'أعمال حسب الطلب', 'Creative & production': 'خدمات التصميم', 'services': 'والإنتاج',
     'From a single shop sign to a full exhibition booth. Every project is quoted in EGP and handled by one team, from design to installation.':
       'من لافتة محل واحدة إلى جناح معرض كامل. كل مشروع له عرض سعر بالجنيه المصري، وفريق واحد يتولاه من التصميم حتى التركيب.',
