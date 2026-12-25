@@ -19,7 +19,7 @@ export const KITS: Record<string, Kit> = {
     slug: 'cafe-month', name: 'شهر سوشيال ميديا لكافيهك', nameEn: 'Café social media month (digital kit)', price: 199,
     files: [
       { file: 'kit-app.html', label: 'افتح صفحة الموبايل', type: 'text/html; charset=utf-8', hint: 'الخطة، والتصميمات، والبرومبتات. ابدأ من هنا', view: true },
-      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '11 صفحة PDF' },
+      { file: '1-guide.pdf', label: 'الدليل', type: 'application/pdf', hint: '14 صفحة PDF' },
       { file: '2-month-plan-A4.pdf', label: 'خطة الشهر للطباعة', type: 'application/pdf', hint: 'ورقة A4' },
       { file: '3-captions.txt', label: 'كلام الـ30 يوم', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
       { file: '4-prompts.txt', label: 'الـ20 برومبت', type: 'text/plain; charset=utf-8', hint: 'ملف نص للنسخ' },
