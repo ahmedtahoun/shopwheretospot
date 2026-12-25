@@ -2064,7 +2064,8 @@
     const renderTabs = () => {
       const c = st.data.counts, me = st.data.me;
       // Bot: chats the chat bot is answering (Settings → Chat bot), until it hands them to the team.
-      const tabs = [['mine', 'Mine', c.mine.unread || ''], ['unassigned', 'Unassigned', c.unassigned || '']].concat(st.data.bot || c.bot ? [['bot', '🤖 Bot', c.bot || '']] : []).concat(me.all ? [['waiting', 'Waiting', c.waiting || ''], ['all', 'All', '']] : [['all', 'All', '']]).concat([['closed', 'Closed', '']]);
+      // Unread: the same messages as the green number in the menu.
+      const tabs = [['unread', 'Unread', c.unread || ''], ['mine', 'Mine', c.mine.unread || ''], ['unassigned', 'Unassigned', c.unassigned || '']].concat(st.data.bot || c.bot ? [['bot', '🤖 Bot', c.bot || '']] : []).concat(me.all ? [['waiting', 'Waiting', c.waiting || ''], ['all', 'All', '']] : [['all', 'All', '']]).concat([['closed', 'Closed', '']]);
       $('#waTabs').innerHTML = tabs.map(([k, l, n]) => '<button data-v="' + k + '" class="' + (st.view === k ? 'on' : '') + '"><span>' + l + '</span>' + (n ? ' <span class="seg-n">' + n + '</span>' : '') + '</button>').join('');
       $$('#waTabs button').forEach((b) => b.onclick = () => { st.view = b.dataset.v; loadList(); });
       // WhatsApp / Instagram / Messenger: shown once more than one app is connected or has chats.
@@ -2108,7 +2109,7 @@
             (left != null && left <= 360 ? '<span class="wa-win' + (left <= 120 ? ' late' : '') + '" title="Free replies end then">⌛ <span>Closes in</span> ' + waAgo(Math.max(1, left)) + '</span>'
               : wait && c.status === 'open' && !c.windowOpen ? '<span class="wa-win late">⌛ <span>Reply window closed</span></span>' : '') + (c.brand ? '<span class="wa-brand" title="Came in through this Page">' + esc(c.brand) + '</span>' : '') + (c.ad ? '<span class="wa-ad" title="' + esc(c.ad.headline) + '">Ad</span>' : '') + (c.bot === 'on' ? '<span class="wa-botc" title="The bot is answering this chat">🤖 <span>Bot</span></span>' : '') +
             (st.data.me.all ? '<span class="muted">' + esc(c.agent || 'Unassigned') + '</span>' : '') + (c.leadStatus && c.leadStatus !== 'New' ? pill(LEAD_TONE, c.leadStatus) : '') + '</span></span></button>';
-      }).join('') : '<div class="muted small" style="padding:16px">' + (st.view === 'mine' ? 'No chats for you right now.' : 'No chats here.') + '</div>';
+      }).join('') : '<div class="muted small" style="padding:16px">' + (st.view === 'mine' ? 'No chats for you right now.' : st.view === 'unread' ? 'No unread messages.' : 'No chats here.') + '</div>';
       $$('#waItems [data-c]').forEach((b) => b.onclick = () => openChat(+b.dataset.c));
     };
     // Phones show one panel at a time: opening a chat adds a step to the history, so the phone's back

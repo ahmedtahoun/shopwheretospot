@@ -115,6 +115,9 @@ async function serveMedia(s: Shop, path: string, mime: string, disposition: stri
   return new Response(obj!.body, { headers });
 }
 
+// The chats behind a person's unread badge: theirs and unassigned. The badge, the Unread tab and "Mark all read" share it.
+const UNREAD_FOR = "status = 'open' AND unread > 0 AND (assigned_to = ? OR assigned_to IS NULL)";
+
 export function registerChat(H: Record<string, Handler>): void {
   H.wa_chats = async ({ s, q }) => {
     const u = await requirePerm(s, 'whatsapp');
@@ -132,6 +135,7 @@ export function registerChat(H: Record<string, Handler>): void {
     if (page) { where.push(page.main ? "c.channel != 'wa' AND c.page IN ('', ?)" : "c.channel != 'wa' AND c.page = ?"); args.push(pg); }
     // Chats the bot is answering have their own tab, out of everyone's way until handed over.
     if (view === 'mine') { where.push('c.assigned_to = ?'); args.push(int(u.id)); where.push("c.status = 'open'"); where.push("c.bot != 'on'"); }
+    else if (view === 'unread') { where.push('c.id IN (SELECT id FROM wa_chats WHERE ' + UNREAD_FOR + ')'); args.push(int(u.id)); }
     else if (view === 'unassigned') { where.push('c.assigned_to IS NULL', "c.status = 'open'", "c.bot != 'on'"); }
     else if (view === 'bot') { where.push("c.bot = 'on'", "c.status = 'open'"); }
     else if (view === 'waiting') { where.push('c.waiting_since IS NOT NULL', "c.status = 'open'"); }
@@ -143,7 +147,7 @@ export function registerChat(H: Record<string, Handler>): void {
       args.push(term, term, term.replace(/^@+/, ''));
       if (digits.length >= 3) args.push('%' + digits.slice(-9) + '%');
     }
-    const [list, mine, unassigned, bot, waiting, agents, qk, chans] = await s.db.batch([
+    const [list, mine, unassigned, bot, waiting, agents, qk, chans, unread] = await s.db.batch([
       s.db.prepare('SELECT c.*, u.name AS agent_name, l.name AS lead_name, l.status AS lead_status FROM wa_chats c LEFT JOIN users u ON u.id = c.assigned_to LEFT JOIN leads l ON l.id = c.lead_id'
         + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY c.last_at DESC LIMIT 300').bind(...args),
       // Badge numbers for each view.
@@ -154,10 +158,11 @@ export function registerChat(H: Record<string, Handler>): void {
       s.db.prepare('SELECT id, name, wa_away FROM users WHERE active = 1 AND wa_agent = 1 ORDER BY name'),
       s.db.prepare('SELECT id, title, body FROM wa_quick ORDER BY sort, id'),
       s.db.prepare('SELECT DISTINCT channel FROM wa_chats'),
+      s.db.prepare('SELECT COALESCE(SUM(unread), 0) AS n FROM wa_chats WHERE ' + UNREAD_FOR).bind(int(u.id)),
     ]);
     const chats: Row[] = [];
     for (const c of list.results as Row[]) chats.push(await chatOut(s, c));
-    const counts: Row = { mine: mine.results[0], unassigned: int((unassigned.results[0] as Row).n), bot: int((bot.results[0] as Row).n) };
+    const counts: Row = { unread: int((unread.results[0] as Row).n), mine: mine.results[0], unassigned: int((unassigned.results[0] as Row).n), bot: int((bot.results[0] as Row).n) };
     if (isAll) counts.waiting = int((waiting.results[0] as Row).n);
     try { await waCleanup(s); } catch { /* next time */ }
     // Which apps have chats (the inbox shows the WhatsApp / Instagram / Messenger filter once there's more than one).
@@ -184,13 +189,13 @@ export function registerChat(H: Record<string, Handler>): void {
   // never a chat someone else on the team has.
   H.wa_read_all = async ({ s }) => {
     const u = await requirePerm(s, 'whatsapp');
-    const r = await s.db.prepare("UPDATE wa_chats SET unread = 0 WHERE unread > 0 AND status = 'open' AND (assigned_to = ? OR assigned_to IS NULL)").bind(int(u.id)).run();
+    const r = await s.db.prepare('UPDATE wa_chats SET unread = 0 WHERE ' + UNREAD_FOR).bind(int(u.id)).run();
     return { cleared: int(r.meta.changes) };
   };
   H.wa_unread = async ({ s, q }) => {
     const u = await requirePerm(s, 'whatsapp');
     const [n, last] = await s.db.batch([
-      s.db.prepare("SELECT COALESCE(SUM(unread), 0) AS n FROM wa_chats WHERE status = 'open' AND (assigned_to = ? OR assigned_to IS NULL)").bind(int(u.id)),
+      s.db.prepare('SELECT COALESCE(SUM(unread), 0) AS n FROM wa_chats WHERE ' + UNREAD_FOR).bind(int(u.id)),
       s.db.prepare("SELECT COALESCE(MAX(m.id), 0) AS n FROM wa_messages m JOIN wa_chats c ON c.id = m.chat_id WHERE m.dir = 'in' AND m.kind != 'reaction' AND c.bot != 'on' AND (c.assigned_to = ? OR c.assigned_to IS NULL)").bind(int(u.id)),
     ]);
     // The dashboard is on their screen: no Telegram ping while it can beep.
