@@ -8,7 +8,7 @@ import { phpJson, round, mbSubstr, mbLen, phpInt, phpFloat, phpStr, phpTrim, num
 import { loadProducts, loadBrands, type Row, SHOP } from '../lib/catalog';
 import { seoLookups, seoItem, type Ctx } from '../lib/seo';
 import { type Shop, ShopError, makeShop, readBody, strIn, tooManyAttempts, recordAttempt, logActivity, opsError, orderNumber, orderPaid, phoneKey, emailKey,
-  createOrder, leadFromOrder, brandGet, ORDER_STATUSES, ORDER_SOURCES, PAYMENT_METHODS, PAYMENT_KINDS, nowUnix, brandOrderParts, brandContacts, brandOrderText } from '../lib/shop';
+  createOrder, leadFromOrder, brandGet, ORDER_STATUSES, ORDER_SOURCES, PAYMENT_METHODS, PAYMENT_KINDS, nowUnix, brandOrderParts, brandContacts, brandOrderText, sqlHas } from '../lib/shop';
 import { AdminFail, fail, ROLES, LEAD_STATUSES, startSession, regenerateSession, destroySession, saveSession, currentUser, requirePerm, hasPerm, passwordVerify, passwordHash,
   deviceLogin, deviceLabel, deviceHints, deviceList, loginLocation, loginLocationNeeded, loginLocationRefreshDue, teamSetting, teamSetSetting, loginList, workingHours, saveUser } from '../lib/team';
 import { teamPerformance, teamCommissions, expensesReport, expenseDay, expenseOrderId, supplierStatement, expensesSince, monthReport, reportMonths, reportSnapshot, reportCloseMonths, reportChanges } from '../lib/reports';
@@ -438,17 +438,17 @@ H.customer_lookup = async ({ s, q }) => {
   if (mbLen(qq) < 2 || (digits !== '' && digits.length < 3 && !/\p{L}/u.test(qq))) return { results: [] };
   const own = hasPerm(u, 'own_orders');
   const byPhone = digits.length >= 3, fullPhone = digits.length >= 10;
-  const like = '%' + (byPhone ? digits.slice(-Math.min(8, digits.length)) : qq) + '%';
+  const term = byPhone ? '%' + digits.slice(-Math.min(8, digits.length)) + '%' : qq;
   const phoneCol = (c: string) => `REPLACE(REPLACE(REPLACE(${c}, ' ', ''), '-', ''), '+', '') LIKE ?`;
   const outM = new Map<string, Row>();
   for (const r of await all(s, "SELECT customer, phone, email, address, city, district, city_id, district_id, created_at FROM orders WHERE status != 'Awaiting payment' AND "
-    + (byPhone ? phoneCol('phone') : 'customer LIKE ?') + (own && !fullPhone ? ' AND rep_id = ' + phpInt(u.id) : '') + ' ORDER BY id DESC LIMIT 60', like)) {
+    + (byPhone ? phoneCol('phone') : sqlHas('customer')) + (own && !fullPhone ? ' AND rep_id = ' + phpInt(u.id) : '') + ' ORDER BY id DESC LIMIT 60', term)) {
     const k = phoneKey(String(r.phone ?? '')) || String(r.customer).toLowerCase();
     if (!outM.has(k)) outM.set(k, { name: r.customer, phone: r.phone, email: r.email, address: r.address, city: r.city, district: r.district, cityId: r.city_id, districtId: r.district_id, last: r.created_at, orders: 0, from: 'order' });
     outM.get(k)!.orders++;
   }
-  const accts = byPhone ? await all(s, 'SELECT name, phone, email, address, city, district, city_id, district_id, created_at FROM customers WHERE ' + phoneCol('phone') + ' LIMIT 10', like)
-    : await all(s, 'SELECT name, phone, email, address, city, district, city_id, district_id, created_at FROM customers WHERE (name LIKE ? OR email LIKE ?) LIMIT 10', like, like);
+  const accts = byPhone ? await all(s, 'SELECT name, phone, email, address, city, district, city_id, district_id, created_at FROM customers WHERE ' + phoneCol('phone') + ' LIMIT 10', term)
+    : await all(s, 'SELECT name, phone, email, address, city, district, city_id, district_id, created_at FROM customers WHERE (' + sqlHas('name') + ' OR ' + sqlHas('email') + ') LIMIT 10', term, term);
   for (const r of accts) {
     const k = phoneKey(String(r.phone ?? '')) || String(r.email ?? '').toLowerCase();
     if (outM.has(k)) { const x = outM.get(k)!; x.account = true; if (!x.email) x.email = r.email; continue; }
@@ -457,15 +457,15 @@ H.customer_lookup = async ({ s, q }) => {
   }
   if (!hasPerm(u, 'orders_only')) {
     for (const r of await all(s, 'SELECT customer, phone, email, address, city, district, city_id, district_id, created_at FROM quotes WHERE '
-      + (byPhone ? phoneCol('phone') : 'customer LIKE ?') + (own && !fullPhone ? ' AND (rep_id = ' + phpInt(u.id) + ' OR created_by = ' + phpInt(u.id) + ')' : '') + ' ORDER BY id DESC LIMIT 20', like)) {
+      + (byPhone ? phoneCol('phone') : sqlHas('customer')) + (own && !fullPhone ? ' AND (rep_id = ' + phpInt(u.id) + ' OR created_by = ' + phpInt(u.id) + ')' : '') + ' ORDER BY id DESC LIMIT 20', term)) {
       const k = phoneKey(String(r.phone ?? '')) || String(r.customer).toLowerCase();
       if (outM.has(k)) continue;
       outM.set(k, { name: r.customer, phone: r.phone, email: r.email, address: r.address, city: r.city, district: r.district, cityId: r.city_id, districtId: r.district_id, last: r.created_at, orders: 0, from: 'quote' });
     }
   }
   if (hasPerm(u, 'leads') && outM.size < 6) {
-    for (const r of await all(s, 'SELECT name, contact, created_at FROM leads WHERE ' + (byPhone ? "REPLACE(REPLACE(contact, ' ', ''), '-', '') LIKE ?" : 'name LIKE ?')
-      + (own && !fullPhone ? ' AND (assigned_to = ' + phpInt(u.id) + ' OR assigned_to IS NULL)' : '') + ' ORDER BY id DESC LIMIT 10', like)) {
+    for (const r of await all(s, 'SELECT name, contact, created_at FROM leads WHERE ' + (byPhone ? "REPLACE(REPLACE(contact, ' ', ''), '-', '') LIKE ?" : sqlHas('name'))
+      + (own && !fullPhone ? ' AND (assigned_to = ' + phpInt(u.id) + ' OR assigned_to IS NULL)' : '') + ' ORDER BY id DESC LIMIT 10', term)) {
       const ph = phoneKey(String(r.contact ?? ''));
       const k = ph || String(r.name).toLowerCase();
       if (outM.has(k)) continue;

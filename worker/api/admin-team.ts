@@ -3,7 +3,7 @@
 import { round, phpInt, phpFloat, phpStr, phpTrim, mbLen, numberFormat, randomHex } from '../lib/php';
 import { type Row } from '../lib/catalog';
 import { bostaAreas, bostaZones } from '../lib/areas';
-import { type Shop, strIn, logActivity, orderNumber, stockAfter, clientIp } from '../lib/shop';
+import { type Shop, strIn, logActivity, orderNumber, stockAfter, clientIp, sqlHas } from '../lib/shop';
 import { fail, requirePerm, currentUser, hasPerm, deviceHints, deviceList, loginLocation, teamSetting, teamSetSetting, loginList, workingHours, saveUser } from '../lib/team';
 import { setOrderStatus } from '../lib/orders';
 import { bostaEnabled, bostaLocations, bostaCreateForOrder, bostaView, bostaGone, bostaMarkDeleted, bostaApplyState, bostaSyncOpen, bostaAwbPdf, bostaTerminate } from '../lib/bosta';
@@ -177,27 +177,26 @@ export function registerTeam(H: Record<string, Handler>): void {
     const u = await requirePerm(s, 'dashboard');
     const qq = phpTrim(strIn(q.get('q') ?? '', 60));
     if (mbLen(qq) < 2) return { results: [] };
-    const like = '%' + qq + '%';
     const digits = qq.replace(/\D/g, '');
     const out: Row[] = [];
     if (hasPerm(u, 'orders')) {
       const own = hasPerm(u, 'own_orders') ? ' AND rep_id = ' + phpInt(u.id) : '';
       const m = qq.match(/^(wts-?)?(\d{4,})$/i);
       const n = m ? phpInt(m[2]) - 1000 : 0;
-      const args: unknown[] = [n, like, like, like];
-      if (digits.length >= 4) args.push('%' + digits + '%');
-      for (const r of await all(s, "SELECT id, customer, phone, total, status, business_name FROM orders WHERE (id = ? OR customer LIKE ? OR email LIKE ? OR business_name LIKE ?"
-        + (digits.length >= 4 ? " OR replace(replace(phone, ' ', ''), '-', '') LIKE ?" : '') + `)${own} ORDER BY id DESC LIMIT 8`, ...args))
+      const args: unknown[] = [n, qq, qq, qq];
+      if (digits.length >= 4) args.push(digits);
+      for (const r of await all(s, 'SELECT id, customer, phone, total, status, business_name FROM orders WHERE (id = ? OR ' + ['customer', 'email', 'business_name'].map(sqlHas).join(' OR ')
+        + (digits.length >= 4 ? ' OR ' + sqlHas("replace(replace(phone, ' ', ''), '-', '')") : '') + `)${own} ORDER BY id DESC LIMIT 8`, ...args))
         out.push({ type: 'order', id: phpInt(r.id), title: orderNumber(phpInt(r.id)) + ' · ' + r.customer, sub: phpTrim((r.business_name ? r.business_name + ' · ' : '') + r.phone + ' · EGP ' + numberFormat(num(r.total)) + ' · ' + r.status) });
     }
     if (hasPerm(u, 'leads')) {
-      const args: unknown[] = [like, like, like];
+      const args: unknown[] = [qq, qq, qq];
       if (digits.length >= 4) args.push('%' + digits.slice(-9) + '%');
-      for (const r of await all(s, 'SELECT id, name, contact, status, source FROM leads WHERE name LIKE ? OR contact LIKE ? OR notes LIKE ?' + (digits.length >= 4 ? ' OR phone_key LIKE ?' : '') + ' ORDER BY id DESC LIMIT 6', ...args))
+      for (const r of await all(s, 'SELECT id, name, contact, status, source FROM leads WHERE ' + ['name', 'contact', 'notes'].map(sqlHas).join(' OR ') + (digits.length >= 4 ? ' OR phone_key LIKE ?' : '') + ' ORDER BY id DESC LIMIT 6', ...args))
         out.push({ type: 'lead', id: phpInt(r.id), title: r.name, sub: r.contact + ' · ' + r.status + ' · ' + r.source });
     }
     if (hasPerm(u, 'products')) {
-      for (const r of await all(s, 'SELECT id, name, sku, price FROM products WHERE name LIKE ? OR sku LIKE ? OR id LIKE ? ORDER BY sort LIMIT 5', like, like, like))
+      for (const r of await all(s, 'SELECT id, name, sku, price FROM products WHERE ' + ['name', 'sku', 'id'].map(sqlHas).join(' OR ') + ' ORDER BY sort LIMIT 5', qq, qq, qq))
         out.push({ type: 'product', id: r.id, title: r.name, sub: r.sku + ' · EGP ' + numberFormat(num(r.price)) });
     }
     return { results: out };

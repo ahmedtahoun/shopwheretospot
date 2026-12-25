@@ -2,7 +2,7 @@
 import { round, mbSubstr, phpInt, phpFloat, phpStr, phpTrim, numberFormat, validEmail, phpJsonU } from '../lib/php';
 import { type Row, SHOP } from '../lib/catalog';
 import { type Shop, strIn, logActivity, orderNumber, orderPaid, phoneKey, emailKey, findLead, insertLead, touchLead, paymentStmt, priceLine, bostaFindArea,
-  PAYMENT_KINDS, today, ShopError } from '../lib/shop';
+  PAYMENT_KINDS, today, ShopError, sqlHas } from '../lib/shop';
 import { fail, requirePerm, currentUser, hasPerm, LEAD_STATUSES } from '../lib/team';
 import { setOrderStatus } from '../lib/orders';
 import { abandonedDue } from '../lib/drafts';
@@ -172,7 +172,7 @@ export function registerOrders(H: Record<string, Handler>, orderOut: (s: Shop, o
     const where: string[] = [], args: unknown[] = [];
     if (truthy(q.get('status'))) { where.push('o.status = ?'); args.push(q.get('status')); } else where.push("o.status != 'Awaiting payment'");
     if (truthy(q.get('due'))) where.push("o.status NOT IN ('Cancelled','Returned','Awaiting payment') AND o.total - (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.order_id = o.id) > 0.5");
-    if (truthy(q.get('q'))) { const l = '%' + q.get('q') + '%'; where.push("(o.customer LIKE ? OR o.email LIKE ? OR o.phone LIKE ? OR ('WTS-' || (1000 + o.id)) LIKE ?)"); args.push(l, l, l, l); }
+    if (truthy(q.get('q'))) { const t = q.get('q'); where.push('(' + ['o.customer', 'o.email', 'o.phone', "('WTS-' || (1000 + o.id))"].map(sqlHas).join(' OR ') + ')'); args.push(t, t, t, t); }
     const u = (await currentUser(s))!;
     if (hasPerm(u, 'own_orders')) { where.push('o.rep_id = ?'); args.push(phpInt(u.id)); }
     if (truthy(q.get('rep'))) { where.push('o.rep_id = ?'); args.push(phpInt(q.get('rep'))); }
