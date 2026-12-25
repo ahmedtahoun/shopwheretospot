@@ -65,5 +65,16 @@ ok('new order customer lookup: long English name, any case', st === 200 && d.res
 ok('chats: long Arabic name', st === 200 && d.chats?.length === 1 && d.chats[0].id === 1, [st, d.error ?? d.chats?.length]);
 [st, d] = await admin('wa_chats', 'sOMEone', '&view=all'); ok('chats: any case', st === 200 && d.chats?.length === 1 && d.chats[0].id === 2, [st, d.error ?? d.chats?.length]);
 
+// ---- the Unread tab: the same messages as the menu's number ----
+sql(`INSERT INTO users (id, name, email, password_hash) VALUES (2, 'Rep', 'rep@example.test', 'x');
+INSERT INTO wa_chats (id, wa_id, name, last_at, unread, assigned_to, status, bot) VALUES (11, '11', 'Old unassigned', '2026-01-01 10:00:00', 3, NULL, 'open', 'human'), (12, '12', 'Mine', '2026-01-02 10:00:00', 2, 1, 'open', ''),
+  (13, '13', 'Someone else has it', datetime('now'), 4, 2, 'open', ''), (14, '14', 'Closed', datetime('now'), 1, NULL, 'closed', '');`);
+[st, d] = await admin('wa_chats', '', '&view=unread');
+const badge = (await admin('wa_unread', ''))[1].unread;
+ok('unread tab: my chats and unassigned ones only', st === 200 && d.chats?.map((c) => c.id).join() === '12,11', [st, d.error ?? d.chats?.map((c) => c.id)]);
+ok('unread tab: its number is the menu number', d.counts?.unread === 5 && badge === 5, [d.counts?.unread, badge]);
+await fetch(B + '/api/admin.php?action=wa_chat&id=11&read=1', { headers: { Cookie: team } });
+[st, d] = await admin('wa_chats', '', '&view=unread'); ok('unread tab: an opened chat leaves it', d.chats?.map((c) => c.id).join() === '12' && d.counts.unread === 2, d.counts);
+
 console.log(bad ? bad + ' FAILED of ' + n : 'ALL ' + n + ' PASSED');
 process.exit(bad ? 1 : 0);
