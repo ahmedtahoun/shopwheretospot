@@ -4,6 +4,8 @@ import { type Row } from '../lib/catalog';
 import { makeShop, orderNumber, orderPaid, logActivity, opsError, tooManyAttempts, recordAttempt } from '../lib/shop';
 import { paymobHmacValid, paymobOrderId, paymobRecord, paymobMethods, paymobCheckoutUrl, payLinkKey, payLinkUrl, PaymobError } from '../lib/paymob';
 import { isPreviewBot, shareCardHtml } from './pages';
+import { kitReturnUrl } from './kits';
+import { kitOf } from '../lib/kits';
 import type { Env } from '../index';
 
 const text = (body: string, status = 200) => new Response(body, { status, headers: { 'Content-Type': 'text/html; charset=UTF-8' } });
@@ -55,8 +57,9 @@ export async function paymobReturn(request: Request, env: Env, url: URL, ec: Exe
   const number = orderId ? orderNumber(orderId) : '';
   const go = (to: string) => new Response(null, { status: 302, headers: { Location: to, 'Content-Type': 'text/html; charset=UTF-8' } });
   if (orderId) {
-    const o = await s.db.prepare('SELECT source FROM orders WHERE id = ?').bind(orderId).first<Row>();
+    const o = await s.db.prepare('SELECT source, items FROM orders WHERE id = ?').bind(orderId).first<Row>();
     if (o?.source === 'QR tool') return go(s.site + '/google-review-link.html?paid=' + (!valid ? 'check' : success ? 'ok' : 'failed') + '#pricing');
+    if (o?.source === 'Digital') return go(await kitReturnUrl(s, orderId, kitOf(o)?.slug ?? 'cafe-month', valid, success));
   }
   if (!valid) return go(s.site + '/index.html?pay=check' + (number ? '&order=' + rawurlencode(number) : ''));
   if (success) return go(s.site + '/index.html?pay=ok&order=' + rawurlencode(number));

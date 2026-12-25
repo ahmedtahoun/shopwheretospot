@@ -132,6 +132,9 @@ export async function paymobRecord(s: Shop, orderId: number, txnId: string, amou
     // QR packs bought on the review-link tool are added with the QR tool's checkout (Phase 3, qr.ts).
     try { const { qrOrderPaid } = await import('../api/qr'); await qrOrderPaid(s, orderId); }
     catch (e) { await opsError(s, 'Payments', 'A QR pack was paid (' + orderNumber(orderId) + ') but the codes weren’t added', e); }
+    // A digital kit: the buyer gets the private link.
+    try { const { kitOrderPaid } = await import('./kits'); await kitOrderPaid(s, orderId); }
+    catch (e) { await opsError(s, 'Payments', 'A digital kit was paid (' + orderNumber(orderId) + ') but its link wasn’t sent', e); }
   }
   return full;
 }

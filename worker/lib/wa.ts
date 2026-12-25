@@ -578,7 +578,7 @@ export function waPaymentReceived(s: Shop, orderId: number, amount: number): voi
       const chat = waId ? await chatByWaId(s, waId) : null;
       if (chat && waReady(s) && waWindowOpen(chat)) {
         const text = '✅ تم استلام دفعتك ' + fmt(amount) + ' ' + MARKET.cur_ar + ' لطلب ' + num + '. شكرًا لك!'
-          + (due > 0 ? '\nالمتبقي: ' + fmt(due) + ' ' + MARKET.cur_ar : '\nطلبك مدفوع بالكامل، وهنتواصل معاك بخصوص التنفيذ والتوصيل.')
+          + (due > 0 ? '\nالمتبقي: ' + fmt(due) + ' ' + MARKET.cur_ar : o.source === 'Digital' ? '\nلينك الكيت اتبعت على إيميلك.' : '\nطلبك مدفوع بالكامل، وهنتواصل معاك بخصوص التنفيذ والتوصيل.')
           + '\n\nPayment received: ' + MARKET.cur_en + ' ' + fmt(amount) + ' for order ' + num + '. Thank you!' + (due > 0 ? ' Remaining: ' + MARKET.cur_en + ' ' + fmt(due) + '.' : '');
         try { await waSendText(s, chat, text, null, false); } catch (e) { await opsError(s, 'WhatsApp', 'The payment thank-you message could not be sent', e); }
       }

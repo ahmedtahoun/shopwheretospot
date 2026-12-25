@@ -206,7 +206,7 @@ export const PAYMENT_KINDS: Record<string, string> = { cash: 'Cash', bank: 'Bank
 export const PAYMENT_METHODS: Record<string, string> = { cod: 'Cash on delivery', bank: 'Paid — bank transfer', wallet: 'Paid — InstaPay / wallet', cash: 'Paid — cash in hand',
   paymob_card: 'Online — card (Paymob)', paymob_wallet: 'Online — mobile wallet (Paymob)' };
 export const ORDER_STATUSES = ['Awaiting payment', 'Pending', 'Confirmed', 'Designing', 'Awaiting approval', 'In production', 'Ready', 'Shipped', 'Delivered', 'Cancelled', 'Returned'];
-export const ORDER_SOURCES = ['Website', 'Phone', 'WhatsApp', 'Instagram', 'Facebook', 'TikTok', 'Walk-in', 'Referral', 'QR tool', 'Other'];
+export const ORDER_SOURCES = ['Website', 'Phone', 'WhatsApp', 'Instagram', 'Facebook', 'TikTok', 'Walk-in', 'Referral', 'QR tool', 'Digital', 'Other'];
 export async function orderPaid(s: Shop, orderId: number): Promise<number> {
   const r = await s.db.prepare('SELECT COALESCE(SUM(amount), 0) AS n FROM payments WHERE order_id = ?').bind(orderId).first<Row>();
   return round(Number(r?.n ?? 0), 2);
