@@ -7,6 +7,7 @@ import { handlePublic } from './api/public';
 import { productPage, categoryPage, arPage, trackScript, seoFile, withHomeBlock } from './api/pages';
 import { qrPage, handleQr } from './api/qr';
 import { reviewPage } from './api/review';
+import { kitRoute } from './api/kits';
 import { handleAdmin } from './api/admin';
 import { paymobWebhook, paymobReturn, payLink } from './api/paymob';
 import { makeShop, startAfterReply } from './lib/shop';
@@ -226,6 +227,9 @@ async function handle(request: Request, env: Env, ctx: ExecutionContext): Promis
     const h = API[rw.script];
     return h ? h(request, env, target, ctx) : notPorted(rw.script);
   }
+
+  // Digital kits: their page, buying, and the buyer's private pages.
+  if (/^\/kit(\/|$)/.test(url.pathname)) return kitRoute(request, env, url, ctx);
 
   if (url.pathname.startsWith('/api/')) {
     const h = API[url.pathname];

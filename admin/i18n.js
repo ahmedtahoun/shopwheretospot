@@ -81,7 +81,7 @@
     // order statuses, sources, payment
     'Awaiting payment': 'في انتظار الدفع', 'Pending': 'في انتظار التأكيد', 'Confirmed': 'مؤكد', 'Designing': 'قيد التصميم', 'Awaiting approval': 'في انتظار الموافقة',
     'In production': 'قيد التنفيذ', 'Ready': 'جاهز', 'Cancelled': 'ملغي', 'Returned': 'مرتجع',
-    'Website': 'الموقع', 'Phone': 'الهاتف', 'WhatsApp': 'واتساب', 'Instagram': 'إنستجرام', 'Facebook': 'فيسبوك', 'TikTok': 'تيك توك', 'Walk-in': 'زيارة للمقر', 'Referral': 'إحالة', 'Other': 'أخرى',
+    'Website': 'الموقع', 'Phone': 'الهاتف', 'WhatsApp': 'واتساب', 'Instagram': 'إنستجرام', 'Facebook': 'فيسبوك', 'TikTok': 'تيك توك', 'Walk-in': 'زيارة للمقر', 'Digital': 'منتج رقمي', 'Referral': 'إحالة', 'Other': 'أخرى',
     'Website chat': 'شات الموقع', 'Quote form': 'نموذج عرض السعر', 'Orders (customers)': 'الطلبات (عملاء)', 'Added by team': 'أضافه الفريق',
     'Unfinished online payment': 'دفع إلكتروني لم يكتمل', 'Home — bulk inquiry': 'الرئيسية — استفسار كميات', 'Shop — bulk inquiry': 'المتجر — استفسار كميات', 'chat': 'الشات',
     'Cash on delivery': 'الدفع عند الاستلام', 'Paid — bank transfer': 'مدفوع — تحويل بنكي', 'Paid — InstaPay / wallet': 'مدفوع — إنستاباي / محفظة',

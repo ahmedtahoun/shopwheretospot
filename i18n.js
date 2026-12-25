@@ -45,7 +45,7 @@
   // Exact strings (whitespace is collapsed before lookup).
   var D = {
     // header, menu, footer
-    'Shop': 'تسوّق', 'Marketing plans': 'خطط التسويق', 'Services': 'الخدمات', 'About us': 'من نحن', 'Free Google review link & QR': 'رابط تقييم جوجل وكود QR مجانًا', 'Free review link': 'رابط تقييم مجاني', 'Contact': 'تواصل معنا',
+    'Shop': 'تسوّق', 'Marketing plans': 'خطط التسويق', 'Services': 'الخدمات', 'About us': 'من نحن', 'Café social media kit': 'كيت سوشيال ميديا للكافيهات', 'Free Google review link & QR': 'رابط تقييم جوجل وكود QR مجانًا', 'Free review link': 'رابط تقييم مجاني', 'Contact': 'تواصل معنا',
     'Sell with us': 'بيع معانا', 'Please enter your name and your brand or shop name.': 'من فضلك اكتب اسمك واسم البراند أو المحل.',
     'Please enter a WhatsApp number we can reach you on.': 'من فضلك اكتب رقم واتساب نقدر نكلمك عليه.', 'Please check the email address.': 'من فضلك راجع الإيميل.',
     'Please add at least one product with its name.': 'من فضلك ضيف منتج واحد على الأقل باسمه.', 'Too many requests. Please message us on WhatsApp instead.': 'طلبات كتير. من فضلك كلمنا على واتساب.',

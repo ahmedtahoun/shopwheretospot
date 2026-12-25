@@ -200,6 +200,7 @@ async function seoSitemapBuild(c: Ctx): Promise<string> {
   const b = seoBase(c);
   for (const f of ['', 'plans.html', 'about.html', 'contact.html', 'sell.html', 'shipping-policy.html', 'refund-policy.html', 'privacy-policy.html', 'terms.html']) x += page(b + '/' + f, '', [], b + '/' + f + '?lang=ar');
   x += page(b + '/google-review-link.html', '2026-10-24', [], b + '/google-review-link.html?lang=ar');
+  x += page(b + '/kit/cafe-month', '2026-12-25', [b + '/images/kits/cafe-month/page-1.jpg']);
   for (const p of await seoProducts(c)) x += page(p.url, String(p.updatedAt ?? ''), p.imageUrls, productUrl(c, p.id, true));
   for (const cat of await seoCatalog(c, false)) x += page(categoryUrl(c, cat.key), '', [], categoryUrl(c, cat.key, true));
   for (const br of await loadBrands(c.db, true)) x += page(brandUrl(c, br.slug), '', [], brandUrl(c, br.slug, true));
@@ -233,7 +234,7 @@ async function seoLlmsBuild(c: Ctx): Promise<string> {
     'All prices are in Egyptian Pounds (EGP). Delivery across Egypt in 2–5 days; cash on delivery, cards and mobile wallets accepted; 14-day returns.\n\n' +
     '- Shop: ' + b + '/\n- Arabic shop: ' + b + '/?lang=ar\n- Contact: info@wheretospot.com · +20 127 766 0666 · WhatsApp +20 127 766 0666\n' +
     '- Delivery: ' + money(SHOP.shipping_fee) + ' across ' + MARKET.country_en + ', free on orders over ' + money(SHOP.free_shipping_threshold) + ' (' + b + '/shipping-policy.html)\n' +
-    '- Returns: 14 days (' + b + '/refund-policy.html)\n- Free tool: Google review link and QR code generator (' + b + '/google-review-link.html, Arabic: ?lang=ar). Paste any Google Maps link to get the business\'s official review link (g.page/r/…/review), checked with Google. Free: the review link and a review button for websites. QR cards: 2 free with an account, then 5 for EGP 300, 15 for EGP 750, 40 for EGP 1,600; each QR includes a business page (shop.wheretospot.com/r/…) with WhatsApp, Instagram, Facebook, TikTok, menu and location links.\n- Product feed: ' + b + '/api/seo.php?f=feed\n\n';
+    '- Returns: 14 days (' + b + '/refund-policy.html)\n- Free tool: Google review link and QR code generator (' + b + '/google-review-link.html, Arabic: ?lang=ar). Paste any Google Maps link to get the business\'s official review link (g.page/r/…/review), checked with Google. Free: the review link and a review button for websites. QR cards: 2 free with an account, then 5 for EGP 300, 15 for EGP 750, 40 for EGP 1,600; each QR includes a business page (shop.wheretospot.com/r/…) with WhatsApp, Instagram, Facebook, TikTok, menu and location links.\n- Digital kit (Arabic, no shipping, link emailed after online payment): شهر سوشيال ميديا لكافيهك, EGP 199 (' + b + '/kit/cafe-month). For café owners: 30 days of post ideas with Egyptian Arabic captions, 10 designs edited on the phone, 20 AI prompts, an 11-page guide.\n- Product feed: ' + b + '/api/seo.php?f=feed\n\n';
   const byCat = new Map<string, Row[]>();
   for (const p of await seoProducts(c)) { if (!byCat.has(p.catLabel)) byCat.set(p.catLabel, []); byCat.get(p.catLabel)!.push(p); }
   for (const [cat, list] of byCat) {
