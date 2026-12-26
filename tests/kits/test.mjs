@@ -13,6 +13,9 @@ const back = (t, h) => { const q = { ...Object.fromEntries(F.map((k) => [k, t[k]
 const buyer = (e) => ({ name: 'Test <b>Cafe</b>', email: e, phone: '01000000000', method: 'paymob_card' }), last = () => Number(sql('SELECT max(id) FROM orders'));
 
 let r = await get('/kit/cafe-month'), h = await r.text();ok('sales page opens', r.status === 200 && h.includes('199 جنيه') && h.includes('id="k-paymob_wallet"'), r.status);
+{ const sig = (h.match(/push\(\[e,(\{.*?\})\]\)/) ?? [])[1], v = JSON.parse(sig ?? '{}'); const list = await (await get('/kit')).text();
+  ok('ad signals: kit viewed and checkout started, with its price', v.value === 199 && v.currency === 'EGP' && v.contents?.[0]?.id === 'kit-cafe-month' && h.includes('seen("ViewContent")') && h.includes('seen("InitiateCheckout")'), sig);
+  ok('ad signals: the list page is not a kit view', !list.includes('seen("ViewContent")')); }
 ok('sales page has no link to the files', !/kit-app|1-guide|kit\/open/.test(h));ok('unknown kit is 404', (await get('/kit/nope')).status === 404);ok('/kit/constructor is 404', (await get('/kit/constructor')).status === 404);
 for (const [k, v] of [['name', ''], ['email', 'x@'], ['phone', '123']]) { const [st, d] = await post('/kit/cafe-month/buy', { ...buyer('a@example.com'), [k]: v }); ok('refuses a bad ' + k, st === 400 && d.error, d); }
 ok('nothing saved for bad forms', sql('SELECT count(*) FROM orders') === '0');
